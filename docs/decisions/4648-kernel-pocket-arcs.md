@@ -59,11 +59,11 @@ show if the ring set under it is the old one.
   This removes the spiral and the load control that the kernel adds.
 
 **Readings** (`move_compare::the_kernel_pocket_cuts_the_moves_of_the_old_planner`,
-breaches over `TOL` by kind, before -> after the fit, without the
-OffsetRings change): the "chords" count of the island Auto case 6 -> 0,
-of the disc Inside case 11 -> 1, of the dog bone Inside case 11 -> 1. The
-other "chords" breaches that stay pair an old ring with a kernel ring of
-another ring set.
+breaches over `TOL` by kind, Waterline, base -> this change): the
+"chords" count of the island Auto case 6 -> 0, of the disc Inside case
+11 -> 4, of the dog bone Inside case 11 -> 4. The "chords" breaches that
+stay pair an old ring with a kernel ring of another ring set, or with an
+open piece that keeps its chords under the crossing guard.
 
 **Cost to change later.** The fit is one argument of the converter and
 one line of the recipe (`kernel_pocket.rs`). The OffsetRings rule of the
