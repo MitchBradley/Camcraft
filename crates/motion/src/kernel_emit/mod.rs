@@ -18,8 +18,10 @@
 //! - An exit retracts to its own height, which must be at or above the
 //!   clearance height; an exit with a named fallback (no lead-out) writes
 //!   that fallback to the notes.
-//! - A cut whose curve holds an exact circle becomes arcs (G2/G3); each other
-//!   cut, lead and descent is the plan's chords, as feeds.
+//! - A cut whose curve holds an exact circle becomes arcs (G2/G3). With the
+//!   op's arc fit (`emit_levels_fitted`, #4648), a level cut becomes arcs
+//!   where its chords fit one within the op's tolerance. Each other cut,
+//!   lead and descent is the plan's chords, as feeds.
 //!
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! (K6, the converter in motion) and `docs/decisions/4269-kernel-plan-converter.md`;
@@ -213,7 +215,43 @@ pub fn emit_plan(plan: &Plan, plane: WorkPlane, h: EmitHeights, f: EmitFeeds) ->
 /// move from one level to the next is the exit of the one and the entry of
 /// the next, through the clearance height.
 pub fn emit_levels(levels: &[LevelPlan<'_>], h: EmitHeights, f: EmitFeeds) -> Result<Emitted, EmitRefusal> {
-    let mut pen = Pen::new(h, f);
+    emit_levels_fitted(levels, h, f, None)
+}
+
+/// [`emit_levels`] with the arc fit of the op (#4648): with `Some(tol)`, a
+/// level cut without an exact circle becomes arcs where its chords fit one
+/// within `tol` (`machining2d::fit_arcs`, the fit of the old planners), and
+/// stays its chords elsewhere. Each arc ends on a plan point.
+///
+/// A fitted arc stands up to `tol` off the plan's chords, so a feed that
+/// runs along the same chords (a stay-down link over a cut piece, a second
+/// cut) crosses it, where the chords lay on one another. A cut whose arc
+/// crosses another feed (the verifier's crossing law, read with the chords
+/// of `tol` and of a quarter of it) keeps its chords; the others keep
+/// their arcs.
+pub fn emit_levels_fitted(levels: &[LevelPlan<'_>], h: EmitHeights, f: EmitFeeds, fit: Option<f64>) -> Result<Emitted, EmitRefusal> {
+    let first = emit_with(levels, h, f, fit, Vec::new())?;
+    let Some(tol) = fit.filter(|t| t.is_finite() && *t > 0.0) else {
+        return Ok(first);
+    };
+    let moves = &first.path.moves;
+    let arc_cut = |i: usize| moves.get(i).is_some_and(|m| m.arc.is_some()).then(|| first.cut_moves.iter().position(|r| r.contains(&i))).flatten();
+    let mut chords: Vec<usize> = [tol, 0.25 * tol]
+        .into_iter()
+        .flat_map(|t| crate::verify::crossed_pairs(&first.path, t))
+        .flat_map(|[a, b]| [arc_cut(a), arc_cut(b)])
+        .flatten()
+        .collect();
+    if chords.is_empty() {
+        return Ok(first);
+    }
+    chords.sort_unstable();
+    chords.dedup();
+    emit_with(levels, h, f, fit, chords)
+}
+
+fn emit_with(levels: &[LevelPlan<'_>], h: EmitHeights, f: EmitFeeds, fit: Option<f64>, chords: Vec<usize>) -> Result<Emitted, EmitRefusal> {
+    let mut pen = Pen::new(h, f, fit, chords);
     for (li, level) in levels.iter().enumerate() {
         pen.set_plane(level.plane).map_err(|e| e.at(li, None))?;
         pen.set_top(level.top_z).map_err(|e| e.at(li, None))?;
