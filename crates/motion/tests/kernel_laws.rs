@@ -50,3 +50,5 @@ mod kit_geo;
 mod move_compare;
 #[path = "kernel_laws/start_side.rs"]
 mod start_side;
+#[path = "kernel_laws/k3_spiral_shapes.rs"]
+mod k3_spiral_shapes;
