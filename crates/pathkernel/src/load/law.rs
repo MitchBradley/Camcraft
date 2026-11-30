@@ -9,9 +9,9 @@
 //! in-process stock); the stock as a raster of material cells, read at
 //! the rim of the swept disc, as in Choy & Chan (Computer-Aided Design 35,
 //! 2003) and our own design record (`RECOMMENDED.md`, `## #4024`). Each
-//! cell holds 8 x 8 sub-cells, cleared where the sub-cell centre is in the
-//! tool disc, so a sliver narrower than one cell between two cuts stays
-//! (#4615); the disc and the read use only IEEE-exact arithmetic (`sqrt`,
+//! cell holds 8 x 8 sub-cells, cleared only where the whole sub-cell is in
+//! the tool disc, so a sliver of any width between two cuts stays (#4615,
+//! #4636); the disc and the read use only IEEE-exact arithmetic (`sqrt`,
 //! a fixed rotation table), so the raster is the same on each platform.
 
 use crate::guide::Curve;
@@ -21,8 +21,12 @@ use crate::{Point2, Region};
 
 /// The raster cells across one tool radius.
 const CELLS_PER_R: f64 = 20.0;
-/// The most raster cells of one read: a coarser cell above it.
+/// The most raster cells of one read: a coarser cell above it. One cell is
+/// one `u64`, so one raster holds at most 32 MB ([`MAX_RASTER_BYTES`]).
 const MAX_CELLS: f64 = 4.0e6;
+/// The most memory of one raster (bytes): `MAX_CELLS` words of 8 bytes.
+/// A read of a shared raster holds one copy more (#4636).
+pub(crate) const MAX_RASTER_BYTES: usize = 4_000_000 * std::mem::size_of::<u64>();
 /// The reads along a cut across one tool radius.
 const SAMPLES_PER_R: f64 = 8.0;
 /// The sub-cells along one side of a cell: bit `8 * row + column` of a cell.
@@ -56,9 +60,29 @@ fn cos_sin(deg: i32) -> (f64, f64) {
 /// The whole indices `k` in `0..n` with `lo <= k + 0.5 <= hi` (in steps),
 /// or `None` when there is none or a bound is not finite.
 fn steps(lo: f64, hi: f64, n: usize) -> Option<(usize, usize)> {
-    let (a, b) = ((lo - 0.5).ceil(), (hi - 0.5).floor());
+    within((lo - 0.5).ceil(), (hi - 0.5).floor(), n)
+}
+
+/// The whole indices `k` in `0..n` with `lo <= k` and `k + 1 <= hi` (the
+/// steps that lie whole in `lo..=hi`), or `None` as [`steps`].
+fn inside(lo: f64, hi: f64, n: usize) -> Option<(usize, usize)> {
+    within(lo.ceil(), (hi - 1.0).floor(), n)
+}
+
+fn within(a: f64, b: f64, n: usize) -> Option<(usize, usize)> {
     let top = n.checked_sub(1)? as f64;
     (a.is_finite() && b.is_finite() && b >= 0.0 && a <= top && a <= b).then(|| (a.max(0.0) as usize, b.min(top) as usize))
+}
+
+/// The side of a raster cell for a stock box of `w` x `t` and a tool of
+/// radius `r`: `r / CELLS_PER_R`, or larger so that the cells of the box
+/// (one more on each side and each rounded up, as [`count`]) are at most
+/// `MAX_CELLS`: `(w / h + 2) (t / h + 2) <= M` is the positive root of
+/// `(M - 4) h^2 - 2 (w + t) h - w t = 0` and above it.
+fn cell_side(w: f64, t: f64, r: f64) -> f64 {
+    let m = MAX_CELLS - 4.0;
+    let fit = ((w + t) + ((w + t) * (w + t) + m * w * t).sqrt()) / m;
+    (r / CELLS_PER_R).max(fit)
 }
 
 /// Refusal reason: the stock raster cannot be made for the region.
@@ -100,12 +124,12 @@ impl Stock {
         let (lo, hi) = center.bounds().ok_or_else(bad)?;
         let m = 2.0 * r;
         let (w, t) = ((hi.x - lo.x) + 2.0 * m, (hi.y - lo.y) + 2.0 * m);
-        let h = (r / CELLS_PER_R).max((w * t / MAX_CELLS).sqrt());
+        let h = cell_side(w, t, r);
         if !(h.is_finite() && h > 0.0) {
             return Err(bad());
         }
         let (nx, ny) = (count(w, h).ok_or_else(bad)?, count(t, h).ok_or_else(bad)?);
-        let all = nx.checked_mul(ny).ok_or_else(bad)?;
+        let all = nx.checked_mul(ny).filter(|&n| n.saturating_mul(std::mem::size_of::<u64>()) <= MAX_RASTER_BYTES).ok_or_else(bad)?;
         let mut s = Self { x0: lo.x - m, y0: lo.y - m, h, nx, ny, cells: Vec::with_capacity(all) };
         for j in 0..ny {
             for i in 0..nx {
@@ -190,23 +214,29 @@ impl Stock {
         self.cells.get(j.saturating_mul(self.nx).saturating_add(i)).is_some_and(|w| (w >> bit) & 1 == 1)
     }
 
-    /// The sub-columns `a..=b` of sub-row `q` whose centres are within `r`
-    /// of `c`: the chord of the disc on that row (`sqrt` only).
+    /// The sub-columns `a..=b` of sub-row `q` that lie whole within `r` of
+    /// `c`: the chord of the disc on the edge of the row farther from `c`,
+    /// the shorter one (`sqrt` only). A sub-cell is in the disc when its
+    /// four corners are, as the disc is convex.
     fn chord(&self, c: Point2, r: f64, q: usize) -> Option<(usize, usize)> {
         let s = self.h / SUB as f64;
-        let dy = self.y0 + (q as f64 + 0.5) * s - c.y;
+        let lo = self.y0 + q as f64 * s;
+        let dy = (lo - c.y).abs().max((lo + s - c.y).abs());
         let w2 = r * r - dy * dy;
         if w2.is_nan() || w2 < 0.0 {
             return None;
         }
         let w = w2.sqrt();
-        steps((c.x - w - self.x0) / s, (c.x + w - self.x0) / s, self.nx.saturating_mul(SUB))
+        inside((c.x - w - self.x0) / s, (c.x + w - self.x0) / s, self.nx.saturating_mul(SUB))
     }
 
-    /// Clears each sub-cell whose centre is within `r` of `c` (the tool
+    /// Clears each sub-cell that lies whole within `r` of `c` (the tool
     /// disc), one cell row at a time: a cell that each of its eight sub-row
     /// chords covers is cleared whole, and only the cells at the two ends of
-    /// a chord take a mask.
+    /// a chord take a mask. A sub-cell that the disc only cuts keeps its
+    /// material: a sliver of stock between two cuts, of any width, keeps
+    /// each sub-cell that it touches, so the read can only be too high
+    /// (by at most one sub-cell at the edge of a cut), never too low (#4636).
     fn clear(&mut self, c: Point2, r: f64) {
         let s = self.h / SUB as f64;
         let rows = self.ny.saturating_mul(SUB);
@@ -302,8 +332,14 @@ pub(crate) fn samples(c: &Curve, step: f64) -> Vec<(Point2, Point2)> {
 
 /// Reads each curve of `curves` in order on a copy of `stock`: the tool
 /// disc at each place is cleared, then the material beside its edge is read.
+/// The copy is one raster more ([`MAX_RASTER_BYTES`]); a caller that reads
+/// its raster one time uses [`read_into`] and makes no copy (#4636).
 pub(crate) fn read(stock: &Stock, curves: &[Curve], r: f64) -> Vec<Read> {
-    let mut s = stock.clone();
+    read_into(stock.clone(), curves, r)
+}
+
+/// [`read`] on `s` itself: the cuts clear `s`, and no copy is made.
+pub(crate) fn read_into(mut s: Stock, curves: &[Curve], r: f64) -> Vec<Read> {
     let mut out = Vec::new();
     for (i, c) in curves.iter().enumerate() {
         for (p, d) in samples(c, r / SAMPLES_PER_R) {
