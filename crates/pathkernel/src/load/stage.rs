@@ -10,7 +10,7 @@
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`)
 //! "Stage 3: Load control" and `docs/decisions/4026-kernel-load-control.md`.
 
-use super::law::{Read, Stock, read};
+use super::law::{Read, Stock, read_into};
 use super::{Controlled, Engagement, LoadControl, LoadPlanner, OverLimit, PLAN_TOL, Reach, Reading, StockRead, rings, spiral, trochoid};
 use crate::frame::Positive;
 use crate::guide::{Curve, GuideSet, Mark, Span};
@@ -75,7 +75,7 @@ impl LoadPlanner for LoadStage {
         let base = Stock::new(p.center(), stock, tool_r)?;
         match lc {
             LoadControl::None => {
-                let reads = read(&base, s.curves(), tool_r);
+                let reads = read_into(base, s.curves(), tool_r);
                 let out = Outcome { curves: None, marks: s.marks().to_vec(), reads };
                 finish(&s, out, self.limit.get(), "no load control", |_| NO_CONTROL)
             }
@@ -105,7 +105,7 @@ fn trace_control(s: &OrderedSet, stock: &dyn StockRead, lc: &LoadControl, limit:
     let paths: Vec<Vec<Point2>> = s.curves().iter().map(|c| c.pts().iter().map(|q| q.at()).collect()).collect();
     let swath = Region::sweep(&paths, tool_r).map_err(|e| crate::geo_refusal(Stage::Load, &e, super::LOAD_GEOMETRY, super::LOAD_GEOMETRY_INVALID))?;
     let base = Stock::new(&swath, stock, tool_r)?;
-    let reads = read(&base, s.curves(), tool_r);
+    let reads = read_into(base, s.curves(), tool_r);
     let out = Outcome { curves: None, marks: s.marks().to_vec(), reads };
     finish(s, out, limit, "no load control", |_| NO_CONTROL)
 }
