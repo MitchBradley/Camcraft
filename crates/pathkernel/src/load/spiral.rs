@@ -7,7 +7,9 @@
 //! The spiral of the outer chain ends on the seam of the wall ring at the
 //! finish offset, and the wall ring is cut last as one lap from that seam.
 //! Where the levels branch (two lobes), each lobe is a spiral of its own,
-//! cut before the level that joins them. Where the spiral cannot be made,
+//! cut before the level that joins them; where the first level in is in
+//! pieces, the law adds a joined level before the wall ring (#4852), so the
+//! last spiral still ends on its seam. Where the spiral cannot be made,
 //! the stage says why, and the rings are cut one by one (`rings.rs`) with
 //! a named fallback.
 //! Provenance: contour-parallel offsets of the cutter-centre area (Held,

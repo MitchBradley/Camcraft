@@ -62,12 +62,6 @@ fn long_rectangle(_m: MaterialSide) -> Result<KernelRegion, Refusal> {
 /// shape to a test, so that no test runs long in debug.
 const LOADS: [f64; 7] = [0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5];
 const LOW_LOADS: [f64; 2] = [0.1, 0.15];
-/// The loads of the sweep at which the two lobes end on the seam of the
-/// wall ring (#4801). At 0.35 and 0.45 the join is a link with length
-/// (#4852): the known-fail pin is `k3_lobe_join` of the `camcraft-motion`
-/// suite `kernel_laws` (the gate reads known-fail markers only there).
-const LOBE_LOADS: [f64; 5] = [0.2, 0.25, 0.3, 0.4, 0.5];
-
 type Shape = fn(MaterialSide) -> Result<KernelRegion, Refusal>;
 
 fn fixture_region(name: &str) -> Shape {
@@ -96,7 +90,7 @@ fn k3_common_pockets_are_one_spiral_at_each_load() {
     sweep("kite", kite, Spiral::One, &LOW_LOADS);
     sweep("rectangle 60 x 30", long_rectangle, Spiral::One, &LOADS);
     sweep("disc pocket", fixture_region("disc pocket"), Spiral::One, &LOADS);
-    sweep("two lobes and a neck", fixture_region("two lobes and a neck"), Spiral::Chains, &LOBE_LOADS);
+    sweep("two lobes and a neck", fixture_region("two lobes and a neck"), Spiral::Chains, &LOADS);
 }
 
 #[test]
