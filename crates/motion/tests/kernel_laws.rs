@@ -52,3 +52,5 @@ mod move_compare;
 mod start_side;
 #[path = "kernel_laws/k3_spiral_shapes.rs"]
 mod k3_spiral_shapes;
+#[path = "kernel_laws/k3_lobe_join.rs"]
+mod k3_lobe_join;
