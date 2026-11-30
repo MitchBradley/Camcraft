@@ -25,7 +25,7 @@ use crate::cl::Toolpath;
 use crate::entry::Entry3D;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
-use crate::kernel_emit::{EmitFeeds, EmitHeights, LevelPlan, emit_levels};
+use crate::kernel_emit::{EmitFeeds, EmitHeights, LevelPlan, emit_levels_fitted};
 use crate::links::Link;
 use camcraft_pathkernel::entry::{ArcChoice, EntryChoice, EntryKind, EntryStage, Heights, Hole, MaterialChoice};
 use camcraft_pathkernel::guide::{GuideChoice, RingRef, RingsChoice};
@@ -277,7 +277,10 @@ pub struct KernelPocketPlan {
 pub fn pocket_on_kernel(region: &Region, p: &PocketParams, holes: &[PreHole], side: &StartSide) -> Result<Toolpath, GenError> {
     let plan = pocket_kernel_plans(region, p, holes, side)?;
     let levels: Vec<LevelPlan<'_>> = plan.levels.iter().map(|(l, plane, top_z)| LevelPlan { plan: &l.plan, plane: *plane, top_z: *top_z }).collect();
-    let mut path = emit_levels(&levels, plan.heights, plan.feeds)
+    // #4648: the rings get the arcs of the old planner (`pocket_emit`): a
+    // fit within `ARC_FIT_TOL` for Waterline and OffsetRings.
+    let fit = matches!(plan.strategy, PocketStrategy::Waterline | PocketStrategy::OffsetRings).then_some(ARC_FIT_TOL);
+    let mut path = emit_levels_fitted(&levels, plan.heights, plan.feeds, fit)
         .map_err(|e| GenError::Invalid(format!("2D Pocket on the path kernel: {e}")))?
         .path;
     for n in plan.notes {

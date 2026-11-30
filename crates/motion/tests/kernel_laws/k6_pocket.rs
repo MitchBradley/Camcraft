@@ -295,21 +295,26 @@ fn a_retract_height_under_the_clearance_is_named_not_raised_in_silence() {
 /// their stepover where the old rings of all walls cut less: over 3507 /
 /// 422 / 2587 / 748 (was 1205 / 391 / 812 / 707; Waterline has no load
 /// control). The link law now holds on Inside (breaks L6 only, was
-/// link L6).
+/// link L6). Since #4648 the rings are cut as arcs where the old planner
+/// fits them; the over count is one for each move over the limit, so one
+/// arc in place of its chords counts once: over 1510 / 199 / 190 / 82 (was
+/// 3507 / 422 / 2587 / 748; the worst angle of the dog bone Inside is read
+/// on the arc, 170, was 173 on its chords). A cut whose
+/// arc a link runs along keeps its chords (cross 0).
 #[test]
 fn pocket_2d_readings_of_the_kernel() {
     const TABLE: &[super::fixture::Row] = &[
         ("disc Inside",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 3507 worst 173 full 0 | fallback 2",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 1510 worst 173 full 0 | fallback 2",
          "L6"),
         ("disc Outside",
-         "lifts 0 named 0 re 0 | cross 0 leave 5 | entry air 1 hole 0 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 422 worst 145 full 0 | fallback 2",
+         "lifts 0 named 0 re 0 | cross 0 leave 5 | entry air 1 hole 0 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 199 worst 145 full 0 | fallback 2",
          "link L6"),
         ("dog bone Inside",
-         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 2587 worst 173 full 0 | fallback 2",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 190 worst 170 full 0 | fallback 2",
          "L6"),
         ("dog bone Outside",
-         "lifts 0 named 0 re 0 | cross 0 leave 4 | entry air 1 hole 0 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 748 worst 180 full 1 | fallback 2",
+         "lifts 0 named 0 re 0 | cross 0 leave 4 | entry air 1 hole 0 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 82 worst 180 full 1 | fallback 2",
          "link L6"),
     ];
     let mut cases = Vec::new();
