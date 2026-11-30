@@ -10,11 +10,20 @@ use camcraft_motion::pathkernel::PlannerEngine;
 /// exist. The reach preflight refuses unsupported depths before any
 /// generator builds a path.
 pub fn run_job(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
-    run_job_on(job, crate::operation::planner_engine())
+    let engine = job_engine(&job);
+    run_job_on(job, engine)
+}
+
+/// The engine that the process setting selects for the kind of `job`
+/// (#4878: `CAMCRAFT_PLANNER` names the kinds that the kernel plans).
+#[must_use]
+pub fn job_engine(job: &GenJob) -> PlannerEngine {
+    crate::operation::planner_engine_for(job.params.kind())
 }
 
 /// [`run_job`] with the planner engine given (#4055: a test passes it
-/// directly; [`run_job`] passes the one reading of the process setting).
+/// directly; [`run_job`] passes the engine that the process setting
+/// selects for the job's kind).
 pub fn run_job_on(mut job: GenJob, engine: PlannerEngine) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // #3035: the rest grid's stock simulation, on this (the job's) thread.
     job.settle_prior();
@@ -45,8 +54,9 @@ pub fn run_job_on(mut job: GenJob, engine: PlannerEngine) -> Result<(Toolpath, V
     let _span = tracing::info_span!("generate", op = %job.op_name).entered();
     let started = crate::clock::Instant::now();
     tracing::debug!(kind = %kind, "generation started");
-    // #4055: the one planner switch - the old planners unless
-    // CAMCRAFT_PLANNER=new, which refuses a phase-1 kind by name.
+    // #4055, #4878: the one planner switch - the old planner unless
+    // CAMCRAFT_PLANNER names the kind; a named kind that the kernel
+    // does not plan is refused by name.
     let (mut path, warns) = crate::operation::check_engine(kind, engine)
         .and_then(|()| pocket_reach(&job))
         .and_then(|()| run_job_arms(job, engine))
