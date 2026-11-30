@@ -8,7 +8,8 @@
 
 use super::{EM8, Server, Value, json, model, sel};
 use crate::area_support::*;
-use crate::pocket_support::block_with_pocket;
+use crate::pocket_support::{block_with_pocket, height_field};
+use camcraft_app::geometry::Mesh;
 use camcraft_app::commands::GenerateOperation;
 use camcraft_app::machining2d::{KERNEL_POCKET_NOT_AS_ASKED, read_held};
 use camcraft_app::operation::{HeightReference, OpStatus, status_of};
@@ -21,11 +22,21 @@ use camcraft_app::verify::{IncompleteCause, Warning};
 const TOP: f64 = 20.0;
 const FLOOR: f64 = 18.0;
 
-/// A T-shaped pocket (bar 60 x 20, stem 20 x 30, the fixture of the
-/// kernel law k3) round the origin. At the load 0.25 and the stepover 2
-/// one revolution of its spiral cannot stay in its band (EM-0800-4FL).
-fn t_ring() -> Vec<(f64, f64)> {
-    vec![(30.0, -15.0), (30.0, 5.0), (10.0, 5.0), (10.0, 35.0), (-10.0, 35.0), (-10.0, 5.0), (-30.0, 5.0), (-30.0, -15.0)]
+/// An E-shaped pocket (spine 20 x 60, three arms 30 long and 14 wide), at
+/// the place of the kernel law k3 fixture since #4714 (`e_pocket`, x 0..50,
+/// y 0..60), sunk from `TOP` to `FLOOR` in an 80 x 90 block. The E is not
+/// star-shaped, so `block_with_pocket` cannot build it: an axis-aligned
+/// height field does. At the load 0.15 and the stepover 2 one revolution of
+/// its spiral cannot stay in its band (EM-0800-4FL): the spiral breaks once,
+/// where the middle arm leaves the spine (read on this tree: (16.080,
+/// 30.000), as k3). The T of #3933 no longer breaks after #4714. (Read on
+/// this tree: the same E moved round the origin does not break at 0.15.)
+fn e_block() -> Mesh {
+    let xs = [-15.0, 0.0, 20.0, 50.0, 65.0];
+    let ys = [-15.0, 0.0, 14.0, 23.0, 37.0, 46.0, 60.0, 75.0];
+    // Cells (column, row) of the E: the spine, then the three arms.
+    let pocket = |i: usize, j: usize| (i == 1 && (1..=6).contains(&j)) || (i == 2 && matches!(j, 1 | 3 | 5));
+    height_field(&xs, &ys, |i, j| if pocket(i, j) { FLOOR } else { TOP })
 }
 
 /// A 20 x 20 square pocket: its spiral does not break.
@@ -33,12 +44,12 @@ fn square_ring() -> Vec<(f64, f64)> {
     vec![(10.0, -10.0), (10.0, 10.0), (-10.0, 10.0), (-10.0, -10.0)]
 }
 
-/// The block with the pocket `ring`, the stock box round it, the tool, and
-/// the Offset rings pocket "P" on the pocket floor (load 0.25, stepover 2).
-fn world_with(ring: &[(f64, f64)]) -> (World, History) {
+/// The block `part`, the stock box round it, the tool, and the Offset rings
+/// pocket "P" on the pocket floor (load `load`, stepover 2).
+fn world_with(part: Mesh, load: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::from_mesh("part", block_with_pocket(40.0, 45.0, ring, FLOOR, TOP)));
+    h.execute(&world, ImportModel::from_mesh("part", part));
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 90.0, dz: TOP }, Default::default()).expect("stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == EM8).map(|(_, t)| t).expect("catalog tool");
     h.execute(&world, AddTool::new(&world, EM8, tool).expect("tool"));
@@ -53,7 +64,7 @@ fn world_with(ring: &[(f64, f64)]) -> (World, History) {
         *strategy = PocketStrategy::OffsetRings;
         *entry = Entry3D::Helix;
         *helix_radius = 1.5;
-        *optimal_load = 0.25;
+        *optimal_load = load;
     }
     h.execute(&world, CreateOperation::new(&world, "P", EM8, src, p).expect("create"));
     (world, h)
@@ -75,7 +86,7 @@ fn call(s: &mut Server, id: i64, name: &str, args: Value) -> Value {
 
 #[test]
 fn kernel_held_a_spiral_break_is_shown_and_held_at_the_post() {
-    let (world, mut h) = world_with(&t_ring());
+    let (world, mut h) = world_with(e_block(), 0.15);
     h.execute(&world, GenerateOperation::new_on(&world, "P", PlannerEngine::New).expect("a spiral break keeps its path"));
     let e = model::find_by_name(&world, "P").expect("op");
     let cache = model::toolpath_of(&world, &e).expect("the path is cached");
@@ -85,6 +96,7 @@ fn kernel_held_a_spiral_break_is_shown_and_held_at_the_post() {
     // The warning names the break: place, reason and Z level.
     let held = cache.path.notes.iter().find_map(|n| read_held(n)).unwrap_or_else(|| panic!("the held note: {:?}", cache.path.notes));
     assert_eq!(held.3, SPIRAL_BREAK, "the reason");
+    assert!(held.0 >= 1 && (held.1 - 16.080).abs() < 1e-3 && (held.2 - 30.000).abs() < 1e-3, "the place: {held:?}");
     assert!((held.4 - FLOOR).abs() < 1e-6, "the level: {held:?}");
     let w = cache.warnings.iter().find(|w| matches!(w, Warning::PlanIncomplete { .. })).copied();
     let Some(w @ Warning::PlanIncomplete { gaps, x_mm, y_mm, z_mm, cause, .. }) = w else {
@@ -96,8 +108,7 @@ fn kernel_held_a_spiral_break_is_shown_and_held_at_the_post() {
     assert!(text.contains("the offset spiral breaks") && text.contains(&format!("at Z {FLOOR:.3}")) && text.contains(&format!("({x_mm:.3}, {y_mm:.3})")), "{text}");
     assert!(w.blocks_post(), "{text}");
     // The post refuses the operation by name: only a warning that blocks
-    // the post becomes a line of the refusal. (The verifier also finds
-    // crossings of the ring after the break on this fixture; they block too.)
+    // the post becomes a line of the refusal.
     let err = post(&world, "held").expect_err("an incomplete operation never posts");
     eprintln!("post: {err}");
     assert!(err.contains("P: incomplete: the offset spiral breaks"), "refused by name: {err}");
@@ -121,7 +132,7 @@ fn kernel_held_a_spiral_break_is_shown_and_held_at_the_post() {
 
 #[test]
 fn kernel_held_a_spiral_without_a_break_stays_complete_and_posts() {
-    let (world, mut h) = world_with(&square_ring());
+    let (world, mut h) = world_with(block_with_pocket(40.0, 45.0, &square_ring(), FLOOR, TOP), 0.25);
     h.execute(&world, GenerateOperation::new_on(&world, "P", PlannerEngine::New).expect("the square spiral plans"));
     let e = model::find_by_name(&world, "P").expect("op");
     let cache = model::toolpath_of(&world, &e).expect("cached");

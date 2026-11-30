@@ -25,7 +25,7 @@ use crate::cl::Toolpath;
 use crate::entry::Entry3D;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
-use crate::kernel_emit::{EmitFeeds, EmitHeights, LevelPlan, emit_levels};
+use crate::kernel_emit::{EmitFeeds, EmitHeights, LevelPlan, emit_levels_fitted};
 use crate::links::Link;
 use camcraft_pathkernel::entry::{ArcChoice, EntryChoice, EntryKind, EntryStage, Heights, Hole, MaterialChoice};
 use camcraft_pathkernel::guide::{GuideChoice, RingRef, RingsChoice};
@@ -109,18 +109,23 @@ pub fn resolved_strategy(region: &Region, p: &PocketParams) -> PocketStrategy {
     }
 }
 
-/// The guide, the load choice and the stated load limit (ae/D) of a strategy.
-fn guide_and_load(strategy: PocketStrategy, p: &PocketParams) -> Result<(GuideChoice, LoadControl, f64), GenError> {
+/// The guide, the load choice and the stated load limit (ae/D) of a
+/// strategy. Round a part with the stock known (`around`) the rings are the
+/// distance from the part walls only, one ring set for each start side, as
+/// the old planner cuts them (#3744, #4652): Inside from the part out,
+/// Outside from the stock edge in. Else they are the rings of all walls.
+fn guide_and_load(strategy: PocketStrategy, p: &PocketParams, around: bool) -> Result<(GuideChoice, LoadControl, f64), GenError> {
+    let reference = if around { RingRef::Part } else { RingRef::Boundary };
     let k = |e: Refusal| refusal(&e, p.top_z);
     let per_d = |s: f64| (s / p.tool_diameter).clamp(1e-6, 1.0);
     match strategy {
         PocketStrategy::Waterline | PocketStrategy::Auto => {
-            let g = RingsChoice::new(RingRef::Boundary, 0.0, p.stepover, None, None).map_err(k)?;
+            let g = RingsChoice::new(reference, 0.0, p.stepover, None, None).map_err(k)?;
             Ok((GuideChoice::Rings(g), LoadControl::None, per_d(p.stepover)))
         }
         PocketStrategy::OffsetRings => {
             let step = p.tiling_step();
-            let g = RingsChoice::new(RingRef::Boundary, 0.0, step, None, None).map_err(k)?;
+            let g = RingsChoice::new(reference, 0.0, step, None, None).map_err(k)?;
             let load = LoadControl::constant(p.optimal_load.clamp(1e-6, 1.0), Reach::Rings).map_err(k)?;
             Ok((GuideChoice::Rings(g), load, per_d(step)))
         }
@@ -273,7 +278,10 @@ pub struct KernelPocketPlan {
 pub fn pocket_on_kernel(region: &Region, p: &PocketParams, holes: &[PreHole], side: &StartSide) -> Result<Toolpath, GenError> {
     let plan = pocket_kernel_plans(region, p, holes, side)?;
     let levels: Vec<LevelPlan<'_>> = plan.levels.iter().map(|(l, plane, top_z)| LevelPlan { plan: &l.plan, plane: *plane, top_z: *top_z }).collect();
-    let mut path = emit_levels(&levels, plan.heights, plan.feeds)
+    // #4648: the rings get the arcs of the old planner (`pocket_emit`): a
+    // fit within `ARC_FIT_TOL` for Waterline and OffsetRings.
+    let fit = matches!(plan.strategy, PocketStrategy::Waterline | PocketStrategy::OffsetRings).then_some(ARC_FIT_TOL);
+    let mut path = emit_levels_fitted(&levels, plan.heights, plan.feeds, fit)
         .map_err(|e| GenError::Invalid(format!("2D Pocket on the path kernel: {e}")))?
         .path;
     for n in plan.notes {
@@ -291,7 +299,7 @@ pub fn pocket_kernel_plans(region: &Region, p: &PocketParams, holes: &[PreHole],
         return Err(GenError::Empty("empty pocket region".into()));
     }
     let strategy = resolved_strategy(region, p);
-    let (guide, load, limit) = guide_and_load(strategy, p)?;
+    let (guide, load, limit) = guide_and_load(strategy, p, side.around_part && side.stock.is_some())?;
     let a = &p.links.approach;
     let top = [Some(p.top_z), a.stock_top, a.material_top].into_iter().flatten().fold(f64::NEG_INFINITY, f64::max);
     let k = |e: Refusal| refusal(&e, top);

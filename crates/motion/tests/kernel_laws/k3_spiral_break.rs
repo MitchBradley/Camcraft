@@ -13,24 +13,40 @@ use camcraft_motion::machining2d::{KERNEL_POCKET_NOT_AS_ASKED, KERNEL_POCKET_NOT
 use camcraft_motion::verify::{IncompleteCause, Warning};
 use camcraft_motion::pathkernel::load::SPIRAL_BREAK;
 
-/// A T-shaped pocket (bar 60 x 20, stem 20 x 30): at the load 0.25 one
-/// revolution of its spiral cannot stay in its band, so the spiral breaks
-/// once (read on this tree: one break at (35.499, 4.502)).
-fn t_pocket() -> Region {
+/// An E-shaped pocket (spine 20 x 60, three arms 30 long and 14 wide):
+/// at the load 0.15 one revolution of its spiral cannot stay in its band,
+/// so the spiral breaks once (read on this tree, #4714: one break at
+/// (16.080, 30.000), where the middle arm leaves the spine). The T of
+/// #3933 no longer breaks (#4714, `k3_spiral_shapes`).
+fn e_pocket() -> Region {
     let p = |x, y| Point2::new(x, y);
-    region(vec![vec![p(0.0, 0.0), p(60.0, 0.0), p(60.0, 20.0), p(40.0, 20.0), p(40.0, 50.0), p(20.0, 50.0), p(20.0, 20.0), p(0.0, 20.0)]])
+    region(vec![vec![
+        p(0.0, 0.0),
+        p(50.0, 0.0),
+        p(50.0, 14.0),
+        p(20.0, 14.0),
+        p(20.0, 23.0),
+        p(50.0, 23.0),
+        p(50.0, 37.0),
+        p(20.0, 37.0),
+        p(20.0, 46.0),
+        p(50.0, 46.0),
+        p(50.0, 60.0),
+        p(0.0, 60.0),
+    ]])
 }
 
 #[test]
 fn k3_a_spiral_break_marks_the_pocket_incomplete_with_its_reason() {
-    let p = pocket_params(PocketStrategy::OffsetRings);
-    let path = pocket_on_kernel(&t_pocket(), &p, &[], &closed(PassStart::Inside)).unwrap_or_else(|e| panic!("a spiral break keeps its path (#4715): {e}"));
+    let mut p = pocket_params(PocketStrategy::OffsetRings);
+    p.optimal_load = 0.15;
+    let path = pocket_on_kernel(&e_pocket(), &p, &[], &closed(PassStart::Inside)).unwrap_or_else(|e| panic!("a spiral break keeps its path (#4715): {e}"));
     assert!(!path.moves.is_empty(), "the path is shown");
     let held: Vec<&String> = path.notes.iter().filter(|n| n.starts_with(KERNEL_POCKET_NOT_AS_ASKED)).collect();
     assert_eq!(held.len(), 1, "one held level: {:?}", path.notes);
     let (gaps, x, y, why, level_z) = read_held(held[0]).unwrap_or_else(|| panic!("the held note reads back: {}", held[0]));
     assert_eq!(why, SPIRAL_BREAK, "the break reason is named");
-    assert!(gaps >= 1 && (x - 35.499).abs() < 1e-3 && (y - 4.502).abs() < 1e-3, "the place is named: {}", held[0]);
+    assert!(gaps >= 1 && (x - 16.080).abs() < 1e-3 && (y - 30.000).abs() < 1e-3, "the place is named: {}", held[0]);
     assert!(held[0].ends_with("at Z -2.000") && (level_z + 2.0).abs() < 1e-9, "the level is named: {}", held[0]);
     let w = plan_incomplete_warning(&path).unwrap_or_else(|| panic!("the warning: {:?}", path.notes));
     assert!(matches!(w, Warning::PlanIncomplete { cause: IncompleteCause::SpiralBreak, z_mm, .. } if (z_mm + 2.0).abs() < 1e-9), "{w:?}");
