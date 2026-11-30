@@ -3,11 +3,10 @@
 //! "two lobes and a neck"; swept as `load_spiral.rs` does: ring step 2,
 //! the stock box 80 x 50). The last spiral ends on the seam of the wall
 //! ring, so that the join onto the wall ring has no length. At the loads
-//! 0.35 and 0.45 it does not (#4852): the two lobes have no joined level,
-//! and a stay-down link of 1.4 mm and 1.6 mm goes through the band of the
-//! wall ring. The other checks of that sweep are in `camcraft-pathkernel`
-//! (`load_spiral`); this pin is here because the gate reads known-fail
-//! markers only in the `kernel`, `motion` and `app` crates.
+//! 0.35 and 0.45 the law's levels had no joined level, and a stay-down link
+//! of 1.4 mm and 1.6 mm went through the band of the wall ring (#4852);
+//! the law now puts a joined level between the wall and the lobes. The
+//! other checks of that sweep are in `camcraft-pathkernel` (`load_spiral`).
 
 use camcraft_pathkernel::guide::{Curve, Family, GuideChoice, GuidePlanner, RingPlanner, RingRef, RingsChoice};
 use camcraft_pathkernel::load::{LoadControl, LoadPlanner, LoadStage, Reach, StockRead};
@@ -75,17 +74,17 @@ fn seam_gap(load: f64) -> f64 {
     gap
 }
 
-/// At a load with a joined level the last spiral ends on the seam: the
-/// same pipeline as the known-fail pin below, read where it holds.
+/// At a load where the law's own levels have a joined level the last
+/// spiral ends on the seam.
 #[test]
 fn k3_the_two_lobes_end_on_the_seam_of_the_wall_ring_at_0_4() {
     assert!(seam_gap(0.4) <= 1e-6, "two lobes at load 0.4: the last spiral ends on the seam of the wall ring");
 }
 
+/// At the loads where the first level in is two lobes, the law adds the
+/// joined level (#4852): the last spiral ends on the seam.
 #[test]
-#[ignore = "known-fail #4852 | kernel_laws | k3_lobe_join::k3_the_two_lobes_end_on_the_seam_of_the_wall_ring_at_0_35_and_0_45 | two lobes: the last spiral ends on the seam of the wall ring"]
 fn k3_the_two_lobes_end_on_the_seam_of_the_wall_ring_at_0_35_and_0_45() {
     let gaps: Vec<(f64, f64)> = [0.35, 0.45].into_iter().map(|l| (l, seam_gap(l))).collect();
-    // known-fail-assert
     assert!(gaps.iter().all(|(_, g)| *g <= 1e-6), "two lobes: the last spiral ends on the seam of the wall ring (load, gap in mm): {gaps:?}");
 }

@@ -89,6 +89,15 @@ pub(super) fn law_depths(center: &Region, ae: f64, (r, rim): (f64, f64), core_ma
     for _ in 0..MAX_LEVELS {
         if d <= 0.0 {
             out.reverse();
+            // Where the first level in is in pieces (two lobes), a joined
+            // level stands between it and the wall (#4852): the spiral of
+            // the joined level ends on the wall ring's seam.
+            if let Some(&first) = out.get(1)
+                && geo(center.offset(-first))?.loops().len() > 1
+                && let Some(j) = joined_depth(center, first)?
+            {
+                out.insert(1, j);
+            }
             return Ok(Ok(out));
         }
         let s = law_step(tightest(&level, WINDOW_PER_R * r), (r, rim), ae).max(FLOOR_SHARE * ae);
@@ -147,6 +156,33 @@ pub(super) fn law_step(p: f64, (r, rim): (f64, f64), ae: f64) -> f64 {
         lean = (s / (std::f64::consts::TAU * q.max(1e-9))).atan();
     }
     s
+}
+
+/// The depth of a joined level (#4852) between the wall (depth 0) and the
+/// first level in, at `first`, where that level is in two or more pieces:
+/// half of `first`, at most three quarters of the depth where the area
+/// splits (found by bisection). `None` when no such level stands as one
+/// piece. Both steps (wall to joined, joined to the pieces) are less than
+/// `first`, so they hold the load; the spiral of the joined level then ends
+/// on the wall ring's seam.
+pub(super) fn joined_depth(center: &Region, first: f64) -> Result<Option<f64>, Refusal> {
+    if !(first.is_finite() && first > 0.0) {
+        return Ok(None);
+    }
+    let (mut one, mut split) = (0.0f64, first);
+    for _ in 0..DEPTH_BISECT {
+        let mid = 0.5 * (one + split);
+        if geo(center.offset(-mid))?.loops().len() == 1 {
+            one = mid;
+        } else {
+            split = mid;
+        }
+    }
+    let d = (0.5 * first).min(0.75 * one);
+    if d <= 0.0 || geo(center.offset(-d))?.loops().len() != 1 {
+        return Ok(None);
+    }
+    Ok(Some(d))
 }
 
 fn dist(a: Point2, b: Point2) -> f64 {
