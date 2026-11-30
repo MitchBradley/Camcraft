@@ -64,9 +64,9 @@ const LOADS: [f64; 7] = [0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5];
 const LOW_LOADS: [f64; 2] = [0.1, 0.15];
 /// The loads of the sweep at which the two lobes end on the seam of the
 /// wall ring (#4801). At 0.35 and 0.45 the join is a link with length
-/// (#4852): see [`k3_two_lobes_join_the_wall_ring_with_a_link_at_0_35_and_0_45`].
+/// (#4852): the known-fail pin is `k3_lobe_join` of the `camcraft-motion`
+/// suite `kernel_laws` (the gate reads known-fail markers only there).
 const LOBE_LOADS: [f64; 5] = [0.2, 0.25, 0.3, 0.4, 0.5];
-const LOBE_OPEN_LOADS: [f64; 2] = [0.35, 0.45];
 
 type Shape = fn(MaterialSide) -> Result<KernelRegion, Refusal>;
 
@@ -260,40 +260,3 @@ fn k3_an_island_cuts_the_rings_one_by_one_with_a_named_fallback() {
 }
 
 
-
-fn link_length(p: &[Point2]) -> f64 {
-    p.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum()
-}
-
-/// The open breach #4852, pinned so that it is not lost: at the loads 0.35
-/// and 0.45 the two lobes have no joined level before the wall ring. The
-/// last lobe spiral ends on its own ring, and a stay-down link of about
-/// 1.4 mm (0.35) and 1.6 mm (0.45) goes through the band of the wall ring
-/// to its seam. The link is not a cut, so L6 does not read it. The
-/// known-fail marker cannot hold this pin: `xtask` reads markers only in
-/// the `kernel`, `motion` and `app` crates. Thus this test asserts the
-/// breach, and it fails when #4852 is fixed: then remove it and move the
-/// loads into [`LOBE_LOADS`].
-#[test]
-fn k3_two_lobes_join_the_wall_ring_with_a_link_at_0_35_and_0_45() {
-    for load in LOBE_OPEN_LOADS {
-        let f = Fixture { name: "two lobes and a neck", region: fixture_region("two lobes and a neck"), step: 2.0, load, stock: stock_box() };
-        let c = case(&f, LoadControl::constant(load, Reach::Rings).unwrap());
-        let r = run(&kernel(load), &c, Default::default()).unwrap();
-        assert!(r.controlled.postable(), "load {load}: the operation is complete: {}", unfinished(&r));
-        let curves = r.controlled.out().unwrap().set().curves().to_vec();
-        let (wall, spiral) = curves.split_last().unwrap();
-        assert!(wall.closed() && wall.family() == Family::Ring, "load {load}: the last cut is the wall ring");
-        assert_eq!(spiral.len(), 2, "load {load}: a spiral for each lobe and no joined level");
-        let end = spiral.last().unwrap().pts().last().unwrap().at();
-        let seam = wall.pts()[0].at();
-        let last_link = r.plan.steps().iter().rev().find_map(|s| if let Step::Link(h) = s { Some(h) } else { None }).unwrap();
-        let Hop::Stay(p) = last_link else { panic!("load {load}: the wall join lifts") };
-        let len = link_length(&p.points());
-        eprintln!("load {load}: the spiral ends at {end:?}, the seam is at {seam:?}, the wall join is {len:.3} mm");
-        assert!(
-            !near(end, seam) && len > 1.0,
-            "#4852 is fixed at load {load}: the spiral ends on the seam ({len:.3} mm join); remove this pin and move the load into LOBE_LOADS"
-        );
-    }
-}
