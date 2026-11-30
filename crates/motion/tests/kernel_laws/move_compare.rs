@@ -391,4 +391,3 @@ fn the_kernel_pocket_cuts_the_moves_of_the_old_planner() {
     // known-fail-assert
     assert!(bad.is_empty(), "the kernel's moves differ from the old planner's:\n{}", bad.join("\n"));
 }
-

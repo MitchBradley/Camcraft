@@ -13,6 +13,14 @@ cases of point 3). The ring set of each start side stays open on #4648.
    `ARC_FIT_TOL` (0.01 mm) for Waterline and OffsetRings, as
    `pocket_emit.rs` does for the old planner. `emit_levels` keeps the
    chords (`fit = None`): no other op changes.
+   A fitted arc stands up to `tol` off the plan's chords. Where another
+   feed runs along the same chords (the kernel's stay-down links run back
+   over the open ring pieces round a part), the two lay on one another as
+   chords, but the arc crosses the feed: the verifier's crossing law read
+   410 crossings on the disc band. So the converter reads the crossing law
+   on the fitted path (with the chords of `tol` and of a quarter of it),
+   and each cut whose arc crosses a feed keeps its chords. The other cuts
+   keep their arcs. The crossing reading of the band cases stays 0.
 2. **OffsetRings.** The kernel OffsetRings holds the asked load with its
    load stage (`LoadControl::constant`, `Reach::Rings`): one spiral for a
    closed Inside pocket, else inserted rings where a ring reads above the

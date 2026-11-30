@@ -317,3 +317,31 @@ fn the_arc_fit_cuts_a_chorded_circle_as_arcs_and_a_square_as_chords() {
     assert_eq!(arcs(&square), 0, "a square has no arc to fit");
     assert_eq!(square.cut_moves[0].len(), 4, "the four sides of the square");
 }
+
+/// #4648: a stay-down link that runs back along the chords of a fitted cut
+/// would cross its arcs (the verifier's crossing law); that cut keeps its
+/// chords, and the path has no crossing.
+#[test]
+fn a_fitted_cut_that_a_link_runs_along_keeps_its_chords() {
+    let at = |k: u32| {
+        let a = f64::from(k) * std::f64::consts::TAU / 72.0;
+        Point2::new(5.0 * a.cos(), 5.0 * a.sin())
+    };
+    let back: Vec<Point2> = (0..=10).map(at).collect();
+    let end = at(10);
+    let steps = vec![
+        entry_at(5.0, 0.0, 3.0),
+        ring(5.0, 72, false),
+        Step::Link(Hop::stay(back).unwrap()),
+        line((end.x, end.y), (0.0, 0.0)),
+        exit(),
+    ];
+    let plan = Plan::new(steps).unwrap();
+    let level = [LevelPlan { plan: &plan, plane: WorkPlane::setup_xy(LEVEL).unwrap(), top_z: None }];
+    let tol = crate::machining2d::ARC_FIT_TOL;
+    let out = emit_levels_fitted(&level, EmitHeights::new(CLEAR, 0.0).unwrap(), EmitFeeds::new(1000.0, 300.0).unwrap(), Some(tol)).unwrap();
+    assert!(crate::verify::crossed_pairs(&out.path, tol).is_empty(), "no crossing");
+    assert_eq!(out.path.moves[out.cut_moves[0].clone()].iter().filter(|m| m.arc.is_some()).count(), 0, "the ring keeps its chords");
+    assert_eq!(out.cut_moves[0].len(), 72, "each chord of the ring");
+    assert_move_rules(&out.path.moves);
+}
