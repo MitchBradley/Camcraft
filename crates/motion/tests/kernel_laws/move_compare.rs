@@ -222,12 +222,24 @@ pub struct Case {
 
 /// The old pocket and the kernel's, by name, for each case of #3752 whose
 /// name `keep` takes (a case that the old planner refuses is left out).
+/// An OffsetRings case compares the old rings with the kernel's rings
+/// without its load stage (`docs/decisions/4648-kernel-pocket-arcs.md`):
+/// the kernel Waterline at the ring step of OffsetRings. The load stage
+/// (the spiral, the inserted rings) is the named difference, pinned by its
+/// own laws (`k3_*`, `crates/pathkernel/tests/laws`).
 fn cases(keep: impl Fn(&str) -> bool) -> Vec<(String, Toolpath, Toolpath)> {
-    cases_with(keep, true).into_iter().map(|c| (c.name, c.old, c.new)).collect()
+    built(keep, true, true).into_iter().map(|c| (c.name, c.old, c.new)).collect()
 }
 
-/// The cases of [`cases`], climb or conventional (`climb`).
+/// The cases of [`cases`], climb or conventional (`climb`), each with the
+/// kernel pocket as the op asks it (OffsetRings with its load stage).
 pub fn cases_with(keep: impl Fn(&str) -> bool, climb: bool) -> Vec<Case> {
+    built(keep, climb, false)
+}
+
+/// The cases; with `rings_only`, the kernel side of an OffsetRings case is
+/// the kernel Waterline at the OffsetRings ring step (load x diameter).
+fn built(keep: impl Fn(&str) -> bool, climb: bool, rings_only: bool) -> Vec<Case> {
     use super::fixture::{band, parts, pocket_params, side, stock};
     use super::k6_pocket::{closed, island_pocket, square_pocket};
     use camcraft_motion::machining2d::{CornerRelief, PassStart, PocketStrategy, StartSide, pocket_kernel_plans, pocket_on_kernel, pocket_started_on};
@@ -250,7 +262,12 @@ pub fn cases_with(keep: impl Fn(&str) -> bool, climb: bool) -> Vec<Case> {
                 }
                 let mut p = pocket_params(strategy);
                 p.climb = climb;
-                let new = pocket_on_kernel(area, &p, &[], &s(start)).unwrap_or_else(|e| panic!("{n}: the kernel plans: {e}"));
+                let mut k = p;
+                if rings_only && strategy == PocketStrategy::OffsetRings {
+                    k.strategy = PocketStrategy::Waterline;
+                    k.stepover = p.optimal_load * p.tool_diameter;
+                }
+                let new = pocket_on_kernel(area, &k, &[], &s(start)).unwrap_or_else(|e| panic!("{n}: the kernel plans: {e}"));
                 let Ok(old) = pocket_started_on(area, &p, &[], &CornerRelief::default(), &s(start)) else { continue };
                 let plans = pocket_kernel_plans(area, &p, &[], &s(start)).unwrap_or_else(|e| panic!("{n}: the kernel plans: {e}"));
                 let cuts = plans.levels.first().map_or_else(Vec::new, |(l, _, _)| {
@@ -268,9 +285,10 @@ fn old_of(name: &str) -> Toolpath {
     cases(|n| n == name).pop().map(|c| c.1).unwrap_or_else(|| panic!("the case {name}"))
 }
 
-/// The cases where the kernel cuts the old planner's moves (#4634).
+/// The cases where the kernel cuts the old planner's moves (#4634; the
+/// OffsetRings cases by the ring step, #4648).
 fn holds(n: &str) -> bool {
-    n.starts_with("square pocket Waterline")
+    n.starts_with("square pocket")
 }
 
 /// The gaps over `TOL` of each case, one line for each case: its worst gap
@@ -331,13 +349,41 @@ fn a_chorded_arc_breaks_the_move_comparison() {
 }
 
 #[test]
-fn the_kernel_waterline_square_pocket_cuts_the_moves_of_the_old_planner() {
+fn the_kernel_square_pocket_cuts_the_moves_of_the_old_planner() {
     let c = cases(holds);
-    assert_eq!(c.len(), 3, "Inside, Outside and Auto");
+    assert_eq!(c.len(), 6, "Waterline and OffsetRings, each Inside, Outside and Auto");
     let bad = read(c);
     assert!(bad.is_empty(), "the kernel's moves differ from the old planner's:\n{}", bad.join("\n"));
 }
 
+/// #4648, point 1: the kernel cuts as arcs what the old planner fits as
+/// arcs (the op's arc fit in `kernel_emit`, `ARC_FIT_TOL`). The island
+/// pocket with Auto has the same ring set on the two sides, so each of its
+/// old arcs has a partner: before the fit, 6 rings were chords.
+#[test]
+fn the_kernel_pocket_cuts_the_arcs_of_the_old_planner() {
+    let c = cases(|n| n == "pocket with an island Waterline Auto");
+    assert_eq!(c.len(), 1);
+    for (n, old, new) in c {
+        let (o, k) = (pieces(&old).0, pieces(&new).0);
+        assert_eq!(o.len(), k.len(), "{n}: the same ring count");
+        assert!(o.iter().any(|r| r.arcs > 0), "{n}: the old pocket cuts arcs");
+        let arcs: Vec<String> =
+            breaches(&old, &new).into_iter().filter(|b| b.1.contains("as chords") || b.1.contains("exact circle")).map(|b| b.1).collect();
+        assert!(arcs.is_empty(), "{n}: the kernel cuts an old arc as chords:\n{}", arcs.join("\n"));
+    }
+}
+
+/// The open part of #4648 (each case reads its breaches on stderr): the
+/// arcs are fixed and OffsetRings compares by its ring step; the ring set
+/// of each start side is not the old one yet:
+/// - a closed pocket with an island: the kernel cuts the rings of all the
+///   walls; the old planner cuts the rings of the distance from the island
+///   (Inside) or from the outer wall (Outside), then the other wall;
+/// - round a part: the kernel rings stop at the stock edge, the old rings
+///   run on into the air round the stock as whole rings;
+/// - the same ring, but other chord points or another start point: the
+///   place gap is the sagitta of the chords (up to 0.08 mm), over `TOL`.
 #[test]
 #[ignore = "known-fail #4648 | kernel_laws | move_compare::the_kernel_pocket_cuts_the_moves_of_the_old_planner | the kernel's moves differ from the old planner's:"]
 fn the_kernel_pocket_cuts_the_moves_of_the_old_planner() {
@@ -345,3 +391,4 @@ fn the_kernel_pocket_cuts_the_moves_of_the_old_planner() {
     // known-fail-assert
     assert!(bad.is_empty(), "the kernel's moves differ from the old planner's:\n{}", bad.join("\n"));
 }
+

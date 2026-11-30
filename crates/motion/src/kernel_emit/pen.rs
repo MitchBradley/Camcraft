@@ -13,6 +13,7 @@ use crate::cl::{MoveKind, PathBuilder};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::{CLEARANCE_PLANE, LinkTally};
+use crate::machining2d::{fit_arcs, push_segs};
 use camcraft_pathkernel::entry::{Entry, Exit};
 use camcraft_pathkernel::link::Hop;
 use camcraft_pathkernel::plan::Cut;
@@ -71,6 +72,10 @@ pub(super) struct Pen {
     b: Option<PathBuilder>,
     state: State,
     tally: LinkTally,
+    /// The arc fit of the cuts without an exact circle (#4648): `Some(tol)`
+    /// fits arcs within `tol` of the plan's chords, as the old planner of
+    /// the op does; `None` keeps the chords.
+    fit: Option<f64>,
     out: Emitted,
 }
 
@@ -79,8 +84,9 @@ fn near3(a: Point3, b: Point3) -> bool {
 }
 
 impl Pen {
-    pub(super) fn new(h: EmitHeights, f: EmitFeeds) -> Self {
-        Self { h, top: h.top_z(), f, frame: None, b: None, state: State::Clear, tally: LinkTally::default(), out: Emitted::default() }
+    pub(super) fn new(h: EmitHeights, f: EmitFeeds, fit: Option<f64>) -> Self {
+        let fit = fit.filter(|t| t.is_finite() && *t > 0.0);
+        Self { h, top: h.top_z(), f, frame: None, b: None, state: State::Clear, tally: LinkTally::default(), fit, out: Emitted::default() }
     }
 
     pub(super) fn set_plane(&mut self, plane: WorkPlane) -> Result<(), EmitRefusal> {
@@ -226,11 +232,20 @@ impl Pen {
                     b.push_arc(MoveKind::Feed, to, Some(rate), circle.center(), ccw);
                 }
             }
-            None => {
-                for p in pts.iter().skip(1) {
-                    self.feed(MoveKind::Feed, *p);
+            None => match self.fit.filter(|_| pts.iter().all(|p| (p.z - start.z).abs() <= EMIT_TOL)) {
+                // A level cut: arcs where its chords fit one within the
+                // tolerance (#4648), each arc ends on a plan point.
+                Some(tol) => {
+                    let flat: Vec<Point2> = pts.iter().map(|p| Point2::new(p.x, p.y)).collect();
+                    let segs = fit_arcs(&flat, tol);
+                    push_segs(self.builder(start), &segs, start.z, rate);
                 }
-            }
+                None => {
+                    for p in pts.iter().skip(1) {
+                        self.feed(MoveKind::Feed, *p);
+                    }
+                }
+            },
         }
         let end = self.b.as_ref().map_or(0, PathBuilder::moves_len);
         if end <= begin {
