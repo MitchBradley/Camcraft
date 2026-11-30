@@ -129,7 +129,7 @@ impl Stock {
             return Err(bad());
         }
         let (nx, ny) = (count(w, h).ok_or_else(bad)?, count(t, h).ok_or_else(bad)?);
-        let all = nx.checked_mul(ny).filter(|&n| n as f64 <= MAX_CELLS).ok_or_else(bad)?;
+        let all = nx.checked_mul(ny).filter(|&n| n.saturating_mul(std::mem::size_of::<u64>()) <= MAX_RASTER_BYTES).ok_or_else(bad)?;
         let mut s = Self { x0: lo.x - m, y0: lo.y - m, h, nx, ny, cells: Vec::with_capacity(all) };
         for j in 0..ny {
             for i in 0..nx {
