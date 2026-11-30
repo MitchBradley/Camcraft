@@ -63,13 +63,19 @@ pub(super) fn crosses(moves: &[Move], path: &[Point2]) -> bool {
     path.windows(2).any(|w| moves.iter().any(|m| m.crossed_by(w[0], w[1])))
 }
 
-/// The cleared area of the level: `cleared`, with the swath of the tool
-/// disc along each cut made and each stay-down path and lead of `level`.
-pub(super) fn cleared_of(cleared: &Region, r: &KernelRegion, level: Level<'_>) -> Result<Region, Refusal> {
+/// The cleared area of the level at `depth` (where the descent ends):
+/// `cleared`, with the swath of the tool disc along each run of a cut made
+/// at `depth` or deeper (#4556: a helix clears one pitch less each turn
+/// up), and along each stay-down path and lead of `level`. A path or a
+/// lead carries no depth: it feeds where a made cut ends, so it counts
+/// only when each cut made is at `depth` or deeper.
+pub(super) fn cleared_of(cleared: &Region, r: &KernelRegion, level: Level<'_>, depth: f64) -> Result<Region, Refusal> {
     let Some(p) = r.planar() else {
         return Ok(cleared.clone());
     };
-    let paths: Vec<Vec<Point2>> = level.made().iter().map(path_of).chain(level.links().iter().cloned()).filter(|q| !q.is_empty()).collect();
+    let flat = level.made().iter().all(|c| c.all_at(depth));
+    let links = level.links().iter().filter(|_| flat).cloned();
+    let paths: Vec<Vec<Point2>> = level.made().iter().flat_map(|c| c.runs_at(depth)).chain(links).filter(|q| !q.is_empty()).collect();
     if paths.is_empty() {
         return Ok(cleared.clone());
     }

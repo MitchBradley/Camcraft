@@ -203,7 +203,10 @@ impl EntryPlanner for EntryStage {
     /// at the depth of the level is a cleared column, and each lead
     /// crosses no move of the level.
     fn entry_in_level(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice, level: Level<'_>) -> Result<Verdict<Entry>, Refusal> {
-        let room = super::level::cleared_of(cleared, r, level)?;
+        // The descent ends at the start of the first cut (#4556); a cut
+        // with no point has no cleared column.
+        let depth = first.curve().pts().first().map_or(f64::NEG_INFINITY, |q| q.depth());
+        let room = super::level::cleared_of(cleared, r, level, depth)?;
         self.plan(first, r, &room, e, super::level::moves(level))
     }
 
