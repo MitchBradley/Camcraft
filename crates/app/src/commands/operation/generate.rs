@@ -78,7 +78,8 @@ fn stage_generation(world: &World, name: &str) -> Result<Staged, CommandError> {
 
 impl Staged {
     fn finish(self) -> Result<GenerateOperation, CommandError> {
-        self.finish_on(operation::planner_engine())
+        let engine = operation::job_engine(&self.job);
+        self.finish_on(engine)
     }
 
     fn finish_on(self, engine: crate::pathkernel::PlannerEngine) -> Result<GenerateOperation, CommandError> {

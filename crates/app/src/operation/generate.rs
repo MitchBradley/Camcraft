@@ -32,7 +32,7 @@ pub fn generate_on(
 }
 
 mod run_job;
-pub use run_job::{run_job, run_job_on};
+pub use run_job::{job_engine, run_job, run_job_on};
 
 /// #3035: the areas the Offset rings cut in place of the planned order -
 /// a warning, not only a note; advisory (the rings are verified). #3542:

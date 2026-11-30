@@ -137,7 +137,7 @@ mod agie_profile;
 mod agie_die;
 mod planner_switch;
 mod pocket_kernel;
-pub use planner_switch::{KERNEL_KINDS, PHASE1_KINDS, check_engine, planner_engine};
+pub use planner_switch::{KERNEL_KINDS, PHASE1_KINDS, PlannerSelection, check_engine, planner_engine_for, planner_selection};
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;
