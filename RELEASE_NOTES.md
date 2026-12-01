@@ -1,3 +1,256 @@
+# CamCraft 0.29.0 (clean-room implementation)
+
+Released 2026-12-01.
+
+## Breaking
+This release has breaking changes. **The project file format goes from
+version 84 to 85, and a tool library file can say version 9 (was 8).**
+0.29.0 opens the files of 0.28.0 and older: a file of an older version
+steps up and keeps its content. 0.28.0 and older builds refuse a file that
+0.29.0 saves.
+- **v85: quick ops** (#3194, PR #4477). A stock profile and a 2D Contour
+  can be placed in one undo step, with a recipe stored on the sketch.
+- **`.camtools` version 9: reamer and counterbore tool kinds** (#3573,
+  PR #4995). A `.camtools` library that holds a reamer or a counterbore
+  kind says version 9. A library without one keeps its older number.
+- **Mazak G84 tap mode** (#4569, PR #4731). A G84 tap is refused until the
+  new post option "G84 tapping mode" states the control's mode; asynchronous
+  writes F as the feed per minute, synchronous writes F as the thread
+  pitch. Existing projects with a tap must set the option once.
+
+A minor release headlined by **quick ops** (place a rectangle, an oval, a
+circle, an obround or a polygon by its dimensions as a stock profile,
+with a 2D Contour on it in one undo step), **the path kernel** (dormant
+behind the planner switch, with 2D Pocket running on it and Offset rings
+as one constant-engagement spiral), **Plasma profile path rules and THC
+lock spans**, **closed DXF chains on Pocket, Adaptive, Offset and
+Chamfer**, **part-in-spindle mode and table tool stations on a mill**,
+and **many post fixes** for Mazak, Tormach, Plasma, Wire EDM, the 5-axis
+verifier and the non-RTCP AC trunnion IK. 232 pull requests merged since
+0.28.0. 187 of them are behaviour PRs (50 `feat`, 135 `fix` and 2 `perf`).
+161 of them have their own merge commit in `git log --format=%s
+v0.28.0..release/v0.29.0`. The other 26 are side-branch PRs that carry
+their head commits under another PR.
+
+## Upgrade notes
+- Save a project in 0.29.0 only when each person who opens it also has
+  0.29.0. Older builds refuse format 85 (see "Breaking").
+- A saved `.camtools` library with a reamer or counterbore kind says
+  version 9. Older builds refuse it.
+- Existing projects with a Mazak tap: set the "G84 tapping mode" post
+  option once. The post refuses a G84 tap until the option states the
+  control's mode.
+
+## Changes to posted G-code
+These change the program that an existing project posts, or stop a post
+that went through before.
+- **Mazak:** a G84 tap is refused until the new "G84 tapping mode" option
+  states the control's mode (#4569, PR #4731).
+- **Tormach mill:** the post stops writing N words past PathPilot's
+  N99999999 limit and warns once (#4520, PR #5070); through-spindle
+  coolant (`M207`) is available, and the post writes `M210` before `M9`
+  (#4519, PR #5063).
+- **Plasma and waterjet:** each cut is numbered `CUT <n>`, and the post
+  can write a partial program after a failed cut (`resumeFrom`, `skipCuts`,
+  `confirmSkips`) (#4589, PR #5109); the Tormach plasma post writes the
+  work offsets 7-500 and the end-unit word, and writes the user's THC lock
+  blocks or refuses the lock by name (#5017, #4583, PR #5062).
+- **STEP import** (not a post): the vertex gap limit follows the tolerance
+  that the file states (#4100, PR #5125).
+- **Non-RTCP AC trunnion IK** and the G93 pass in `post::engine` (#4991).
+- **Part-in-spindle on a mill** (#4489): the turning sections of a
+  part-in-spindle setup post on a mill (#5061).
+
+## Highlights
+- Quick ops: place a rectangle, an obround, a circle or a polygon by its
+  dimensions as a stock profile, with a 2D Contour on it in one undo step
+  (#3194, PR #4477, project files v85).
+- The path kernel comes to `main`, dormant behind the planner switch.
+  2D Pocket runs on it (#4328) and the planner switch names the operation
+  kinds (#4994), the Offset rings are one constant-engagement spiral that
+  ends in the wall ring (#4573) and the later stages accept the chain
+  region of a trace (#4651). Each default stays the old planner.
+- Plasma profile: path rules (corner, small hole, cut end, lead-in) and
+  manual action points slow the feed and lock the THC; the CL, the stream
+  and the project file carry THC and named signal spans (#4583, PR #5062).
+- Closed DXF chains drive Pocket, Adaptive, Offset and Chamfer (#5029,
+  #5012, #5025); sketch chains can move between layers and split a
+  multi-part profile in one undo step (#4581, PR #5064).
+- Part-in-spindle mode and table tool stations on a mill (#4489), and the
+  turning sections of a part-in-spindle setup post on a mill (#5061).
+- The model page aligns one picked flat face of a model to the active
+  setup Z = 0 plane, face down or up, with a preview and one undo step
+  (#4565, PR #5108).
+- Plasma and waterjet posts number each cut and can post a partial
+  program after a failed cut (#4589, PR #5109).
+- MCP: `camcraft-cli mcp --schemas` lists every tool with its schemas
+  (#5059); `finish_setup_guide` finishes a guided setup in one undo step
+  (#4952); `add_hole_pattern` makes a Drill, Bore or Thread operation
+  from numbers or a point list (#4475); the tool library converts
+  standalone tools to component stacks in one undo step (#4339, PR #4481);
+  a tool is renamed with its operations in one undo step (#4510).
+- New machines: Shapeoko 5 Pro and X-Carve hobby routers on the Grbl 1.1
+  post (#4263); G-EDM Wire EDM (template) (#4312); a FluidNC post and a
+  generic 3040 router machine (#4443); Makera Z1 Pro (#4435); Mikron WF3
+  DCM (LinuxCNC) (#4552); SainSmart Genmitsu 3030-PROVer Ultra (#4644);
+  SK50 shrink-fit chucks (#4870).
+- The sim: `camcraft-sim check` judges a 3-axis G-code file headless
+  (#4471); external NC programs can be simulated and verified against the
+  setup (#4470).
+- 2D/3D fixes: closed-chain chamfer rejects thin crossings, Pocket names
+  each skipped level as too narrow, Wire EDM tapers refuse a leaning path
+  that crosses itself below the top plane, and the shank check stops a pose
+  that puts a model face above the flute length inside the shank radius.
+- The tool library: grouped left lists and a layout round 2 (#4843);
+  the Holders page imports and exports holder files (#4463); folded
+  panes keep a warning glyph (#4507); a UI scale from 75 % to 250 %
+  (#4563, PR #4840).
+
+## Merged after the cut line
+The cut line is 2026-12-01 **13:40 UTC**. Only listed items merge from the
+cut line to the tag. Three pull requests merged after the cut line and are
+**not** on the cut list; they are recorded honestly here, not as cut items:
+- #5125 (`fix(kernel): STEP vertex gap limit follows the file's stated
+  tolerance`, qsmits, 2026-12-01 15:36 UTC, merge commit `00e34d16b`).
+- #4408 (`docs(catalog): add the five-axis Swarf, Contour and Flow case`,
+  mkinney, 2026-12-01 15:40 UTC, merge commit `0da5ab60a`).
+- #5109 (`feat(post): number sheet cuts and post a partial program after
+  a failed cut`, mkinney, 2026-12-01 15:40 UTC, merge commit `a21b50e82`).
+
+#5108 (`feat(models): align one picked model face to the setup Z = 0 plane`,
+mkinney) is on the cut list and merged 2026-12-01 15:37 UTC (merge commit
+`b8f145394`). #5110 (`feat(contour): offset open DXF chains left or right`,
+dylanoliverdo-coder) is also on the cut list. It is a fork PR of a
+non-collaborator; the maintainer merges it by hand. It is not merged at
+the cut and the cut proceeds without it. If the maintainer merges #5110
+after the release PR merges, the tree changes after the green gate, and
+the tag stage refuses and must be started again from step 2. The
+maintainer merges it or removes it from the list in his own words.
+
+## Not exercised on a real control
+The pull requests record no run on a real control for these changes. The
+test goldens are regression records. Check the first program on the machine
+before you cut.
+- The Tormach plasma post (work offsets 7-500 and the end-unit word, the
+  THC lock blocks) and the Tormach lathe and plasma keyword guards.
+- The Tormach mill post (the N-word limit and the M207 coolant).
+- The Mazak G84 post with the new "G84 tapping mode" option.
+- The plasma and waterjet partial programs after a failed cut (`CUT <n>`,
+  `resumeFrom`, `skipCuts`, `confirmSkips`).
+- Non-RTCP AC trunnion IK and the G93 pass.
+- The part-in-spindle turning sections on a mill.
+- The wire EDM taper refusal rules.
+
+## Known issues
+The cut line is 2026-12-01 13:40 UTC. The rule for this list: each `P1`
+and `P2` issue that is open at 2026-12-01 and is not on the cut list
+(`gh issue list --state open --search 'label:P1,P2' --limit 200`). All
+34 are open and not on the cut list. Their fixes ship in the next minor.
+The release-tier site tests need zola 0.23.6, python3 and node on the cut
+runner. A runner without these tools fails the site step.
+- #5124 (P1): Part-in-spindle: two setups with different work zeros post
+  under the same G55/H255 without a refusal.
+- #5099 (P2): Light lane: fig8_pocket_kernel_baseline_light is red on main
+  (2502 moves, golden 2508).
+- #5073 (P1): Motion: polar, morph, drape and flow read chord_budget
+  without the quarter-cusp cap.
+- #4819 (P2): Side branch: clippy fails on camcraft-motion tests (unused
+  import in law_measure, from #4751).
+- #4407 (P2): Path kernel: no silent recovery from a rejected result, and
+  the stale record citations (review of #4383, class B).
+- #4406 (P2): Path kernel law suite: each law assertion can break, and a
+  refusal is never held (review of #4383, class A).
+- #4269 (P2): Path kernel: the converter from a kernel plan to a toolpath,
+  in camcraft-motion.
+- #4254 (P2): Path kernel: an Outside piece starts at its end on the stock
+  edge, with a proved approach from the air (the 13 and 15 lifts).
+- #4178 (P2): Path kernel K5: the entry and exit stage (a proof for each
+  entry, a named fallback, the Exit type).
+- #4177 (P2): Path kernel K4: the order stage and the link stage (stay
+  down, a named reason for each lift).
+- #4176 (P2): Path kernel K2: the guide stage (rings, rows, medial line,
+  trace, helix).
+- #4154 (P2): Path kernel K7a: measure the kernel laws on a finished
+  toolpath, and pin the readings of the old planners.
+- #4153 (P2): Path kernel: record the old-planner baseline for each
+  phase-1 kind that has none.
+- #4055 (P2): Path kernel: the camcraft-pathkernel crate skeleton, the
+  stage types and the one switch.
+- #4027 (P2): Path kernel K7: one test suite that checks each strategy
+  against the kernel laws.
+- #4026 (P2): Path kernel K3: one load control stage for trochoidal and
+  constant engagement passes.
+- #4025 (P2): Path kernel K1: one region model for selection, material
+  side and bounds.
+- #4023 (P2): Path kernel: one motion planning pipeline for all
+  strategies.
+- #3934 (P1): Pass starts at Outside: every strategy clears in straight
+  lines, not along the stock and the selected edge.
+- #3933 (P2): 2D Pocket offset rings: waterline-like passes with a
+  nominal engagement, not a constant-engagement spiral.
+- #3756 (P1): Bore: rings on the shared circle ring set, as arcs by the
+  chord tolerance, linked at depth with no lift between rings.
+- #3755 (P1): Circular: cut the rings of a level in one walk at depth; no
+  lift and no new entry into material at each ring.
+- #3754 (P2): Do not touch, the 2D Adaptive ring fallback and the 3D Pocket
+  levels on the shared ring set (identical output).
+- #3753 (P2): 2D Pocket rest machining and the Zigzag closing rings on
+  the shared ring set: one chain law (identical output).
+- #3752 (P1): 2D Pocket: Waterline, OffsetRings, Inside and Outside on the
+  shared ring set; rings link in the plane and lift only with a named
+  reason.
+- #3750 (P1): 2D ring planning step 1: one shared ring set, ring linker and
+  entry rule, taken from the 2D Offset path (identical output).
+- #3746 (P1): 2D Offset Pass starts at Inside and Outside: enter in air
+  outside the stock box, then an arc lead-in in the cut plane with Arc
+  radius and Arc sweep.
+- #3331 (P2): Start and exit points: turning kinds (start in the Z-X plane).
+- #3330 (P2): Start and exit points: multi-axis kinds (5-axis, swarf,
+  rotary, flow, multi-axis rough and contour).
+- #3327 (P2): Start and exit points: 2D Adaptive (entry of the first pass,
+  end of the last pass).
+- #3325 (P2): Start and exit points: 2D ring and chain kinds (Pocket,
+  Offset, Circular, Slot, Trochoidal slot, Trace, Engrave, Chamfer).
+- #2629 (P2): GPU stock sim S3: viewport playback cuts on the GPU, with CPU
+  fallback.
+- #2424 (P2): Windows 11, desktop Ryzen 5 with onboard Radeon: the whole PC
+  freezes with screen "snow" while CamCraft v0.23.0 runs.
+- #1473 (P2): Start and exit points: exit points, viewport pick, and the
+  cases the first contour slice refuses.
+- #1448 (P2): Operations: user-set start and exit points, path regenerated
+  to them.
+
+## Process changes
+`PROCESS_VERSION` went from 166 to 172 (pinned issue #681):
+- 167: `xtask/src/unit_env`: the gate's unit environment check now uses
+  native config paths on Windows. `assets/posts/AGENTS.md` points to the
+  new domain suites for post and sim tests (PR #4449, PR #4467, PR #4421;
+  bump PR #4528).
+- 168: `AGENTS.md`: the `-p` list of touched crates now includes
+  `camcraft-pathkernel`. `xtask`: the batch, quick and clippy crate lists
+  include `pathkernel` (PR #4383; bump PR #4564).
+- 169: `camcraft-mcp` skill: new rows for the MCP tools `list_posts`,
+  `select_post`, `preview_post` and `save_post_script`; the
+  `set_raw_stock_only` row describes the `report_inherited_deficits`
+  option (PR #4545, PR #4066; bump PR #4710).
+- 170: token-heavy reading goes through a context scout for each role;
+  the fallback that let a role search by itself is removed. The `coor`
+  skill is new; the `second-session` skill is written again; the second
+  session rules (PR #5031, PR #5027, PR #4906, PR #4788, PR #4868, PR #4839,
+  PR #4836, PR #4827, PR #4769, PR #4471; bump PR #4790).
+- 171: review slots with the `coor` queue; the merge queue; the `coor`
+  skill has the new queue commands (PR #5041; bump PR #5042).
+- 172: `start-orchestrator` starts `coor` (the health check, one background
+  monitor, queue or single review); `AGENTS.md` has "Contributor Trust";
+  the gate tooling (PR #5057, PR #5024, PR #5040; bump PR #5058).
+
+## Pixel snapshots
+The pixel-snapshot lanes were not run for this cut: no Windows machine was
+available. The Windows arms of the per-OS pinned readings were not run
+either. The structural UI tests assert what the goldens guard.
+
+---
+
 # CamCraft 0.28.0 (clean-room implementation)
 
 Released 2026-11-28.
