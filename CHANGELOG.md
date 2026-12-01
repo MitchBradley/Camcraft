@@ -11,6 +11,7 @@ v0.8.1).
 | Commit | Date | Change | Version |
 |---|---|---|---|
 | 00e34d16b | 2026-12-01 | STEP import: the vertex gap limit follows the tolerance that the file states (0.001 mm to 0.01 mm). An inch file inside its own tolerance is no longer refused. (#4100, PR #5125) | 0.29.0 |
+| 74c121b74 | 2026-12-01 | 2D sheet cutting: a remnant crop cut (straight or stepped) and a skeleton cut-up grid can be planned for a nested sheet and are cut after all parts; each cut is checked against each placed part (kernel and motion only, no command yet) (#4588, PR #5111) | 0.29.0 |
 | a21b50e82 | 2026-12-01 | Plasma and waterjet posts number each cut (`CUT <n>`) and can post a partial program after a failed cut (`resumeFrom`, `skipCuts`, `confirmSkips`). (#4589, PR #5109) | 0.29.0 |
 | b8f145394 | 2026-12-01 | Model page: align one picked flat face of a model to the active setup Z = 0 plane, face down or up, with a preview and one undo step; MCP tool `align_model_to_z_plane`. (#4565, PR #5108) | 0.29.0 |
 | 0d93f432c | 2026-12-01 | The contour's bore-side arc entry starts each level over the material top, so it no longer rapids into the uncut core under the level above (#5077, PR #5089) | 0.29.0 |

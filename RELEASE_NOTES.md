@@ -26,9 +26,9 @@ as one constant-engagement spiral), **Plasma profile path rules and THC
 lock spans**, **closed DXF chains on Pocket, Adaptive, Offset and
 Chamfer**, **part-in-spindle mode and table tool stations on a mill**,
 and **many post fixes** for Mazak, Tormach, Plasma, Wire EDM, the 5-axis
-verifier and the non-RTCP AC trunnion IK. 232 pull requests merged since
-0.28.0. 187 of them are behaviour PRs (50 `feat`, 135 `fix` and 2 `perf`).
-161 of them have their own merge commit in `git log --format=%s
+verifier and the non-RTCP AC trunnion IK. 233 pull requests merged since
+0.28.0. 188 of them are behaviour PRs (51 `feat`, 135 `fix` and 2 `perf`).
+162 of them have their own merge commit in `git log --format=%s
 v0.28.0..release/v0.29.0`. The other 26 are side-branch PRs that carry
 their head commits under another PR.
 
@@ -108,7 +108,7 @@ that went through before.
 
 ## Merged after the cut line
 The cut line is 2026-12-01 **13:40 UTC**. Only listed items merge from the
-cut line to the tag. Three pull requests merged after the cut line and are
+cut line to the tag. Four pull requests merged after the cut line and are
 **not** on the cut list; they are recorded honestly here, not as cut items:
 - #5125 (`fix(kernel): STEP vertex gap limit follows the file's stated
   tolerance`, qsmits, 2026-12-01 15:36 UTC, merge commit `00e34d16b`).
@@ -116,6 +116,8 @@ cut line to the tag. Three pull requests merged after the cut line and are
   mkinney, 2026-12-01 15:40 UTC, merge commit `0da5ab60a`).
 - #5109 (`feat(post): number sheet cuts and post a partial program after
   a failed cut`, mkinney, 2026-12-01 15:40 UTC, merge commit `a21b50e82`).
+- #5111 (`feat(sheet): remnant crop cuts and skeleton cut-up after the part
+  cuts`, mkinney, 2026-12-01 15:52 UTC, merge commit `74c121b74`).
 
 #5108 (`feat(models): align one picked model face to the setup Z = 0 plane`,
 mkinney) is on the cut list and merged 2026-12-01 15:37 UTC (merge commit
@@ -145,7 +147,7 @@ before you cut.
 The cut line is 2026-12-01 13:40 UTC. The rule for this list: each `P1`
 and `P2` issue that is open at 2026-12-01 and is not on the cut list
 (`gh issue list --state open --search 'label:P1,P2' --limit 200`). All
-34 are open and not on the cut list. Their fixes ship in the next minor.
+35 are open and not on the cut list. Their fixes ship in the next minor.
 The release-tier site tests need zola 0.23.6, python3 and node on the cut
 runner. A runner without these tools fails the site step.
 - #5124 (P1): Part-in-spindle: two setups with different work zeros post
