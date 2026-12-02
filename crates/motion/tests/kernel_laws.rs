@@ -17,7 +17,8 @@
 //! and the start side law of the kernel 2D Pocket (#4652: the first ring
 //! and the uncut side of each ring, camcraft_pathkernel::order::side), and the
 //! ring set of each start side of a pocket with an island (#4648,
-//! camcraft_pathkernel::guide::rings).
+//! camcraft_pathkernel::guide::rings), and rest machining of the 2D Pocket on
+//! the kernel (#3753: machining2d::kernel_rest, machining2d::rest2d).
 //! Provenance: our own design record (#4024, "the laws as checks" and the
 //! switch-over proof); no vendor material consulted.
 
@@ -42,6 +43,8 @@ mod k6a_plan_emit;
 mod k3_load;
 #[path = "kernel_laws/k6_pocket.rs"]
 mod k6_pocket;
+#[path = "kernel_laws/k6_rest.rs"]
+mod k6_rest;
 #[path = "kernel_laws/k3_spiral_break.rs"]
 mod k3_spiral_break;
 // The move comparison of the pathkernel laws (#4558), shared, not copied.
