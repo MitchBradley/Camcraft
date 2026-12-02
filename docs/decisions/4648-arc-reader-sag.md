@@ -10,10 +10,9 @@ over `TOL` (0.01 mm). The kernel cuts the ring round the island
 (radius 12 mm) as two arcs. The old planner cuts it as one arc and fine
 polygon chords. The two cuts are on the same circle. The gap was the
 sagitta of a 10-degree chord at radius 12 mm: 12 x (1 - cos 5 degrees)
-= 0.0457 mm. The reader measured its own chords, not the cuts. With
-the sagitta limit, the gap is 0.0017 mm. So the issue's "place gap of
-the same ring" (chord points or start point) was a reader artifact,
-not a kernel defect. No kernel code changes.
+= 0.0457 mm. The original reader used that polyline to measure the
+place gap. The review changed how the reader measures the gap, as
+described below. No kernel code changes.
 
 **Considered and dropped.**
 - Raise `TOL` for rings with arcs. Dropped: it loosens the law for all
@@ -35,7 +34,8 @@ now an upper bound of the true gap (`kernel_laws/place_gap.rs`):
   between two samples. The reading is never under the true gap, and at
   most `EPS` = `TOL / 100` over it.
 - The polyline with `ARC_SAG` still chooses the pair and gives the
-  direction.
+  direction. Replacing `ARC_SAG` with the old 10-degree step leaves the
+  island Auto test green. No test pins `ARC_SAG`.
 
 Considered and dropped:
 - Add a fixed margin to the chord reading. Dropped: the vertex error
