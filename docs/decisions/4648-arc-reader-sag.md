@@ -23,9 +23,29 @@ not a kernel defect. No kernel code changes.
 - A smaller fixed angle step. Dropped: the error still grows with the
   radius. A sagitta limit holds at each radius.
 
-**Cost to change later.** One constant (`ARC_SAG`) in the test reader.
-A finer reader can only make a gap smaller where the two cuts are on
-the same curve. It makes a true difference more exact, not smaller.
+**Amended (review of PR #5237).** Chord points and vertices alone can
+read a gap under the true gap. The review probe has two rings of one
+arc and two lines. Their true gap is 0.0101 mm, and the chord reader
+read 0.009968 mm, within `TOL`. So the place gap of a matched pair is
+now an upper bound of the true gap (`kernel_laws/place_gap.rs`):
+
+- Each move is read as a line or an exact arc. The distance to it is
+  exact.
+- A bisection with the Lipschitz bound finds the largest distance
+  between two samples. The reading is never under the true gap, and at
+  most `EPS` = `TOL / 100` over it.
+- The polyline with `ARC_SAG` still chooses the pair and gives the
+  direction.
+
+Considered and dropped:
+- Add a fixed margin to the chord reading. Dropped: the vertex error
+  has no small bound on long moves, so the margin is not safe.
+- `EPS` = `TOL / 10`. Dropped: a gap of 0.009 mm then reads over `TOL`.
+
+With the bound, the island pocket with Auto reads 0.0018 mm.
+
+**Cost to change later.** Two constants (`ARC_SAG`, `EPS`) in the test
+reader. The place reading cannot pass a true gap over `TOL`.
 
 **Open on #4648.** Round a part (disc, dog bone), the kernel rings stop
 at the stock edge, and the old rings run on into the air as whole
