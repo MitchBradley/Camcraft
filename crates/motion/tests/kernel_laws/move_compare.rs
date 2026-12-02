@@ -46,8 +46,15 @@ fn to_xy(m: &Move) -> Point2 {
     Point2::new(m.to.x, m.to.y)
 }
 
-/// The points inside the arc move `m` about `c`, one at each 10 degrees
-/// at most, so that the place gap reads the arc and not its chord.
+/// The sagitta (mm) of the chords that read an arc move: a tenth of `TOL`.
+/// A fixed angle step reads its own chord as a gap: 10 degrees at radius
+/// 12 mm is a sagitta of 0.046 mm, over `TOL` against an old ring of fine
+/// chords on the same circle (#4648).
+const ARC_SAG: f64 = TOL / 10.0;
+
+/// The points inside the arc move `m` about `c`, so close that each chord
+/// is within [`ARC_SAG`] of the arc: the place gap reads the arc and not
+/// its chord.
 fn arc_points(m: &Move, c: Point2) -> Vec<Point2> {
     let (f, t) = (from_xy(m), to_xy(m));
     let (a0, a1) = ((f.y - c.y).atan2(f.x - c.x), (t.y - c.y).atan2(t.x - c.x));
@@ -59,7 +66,8 @@ fn arc_points(m: &Move, c: Point2) -> Vec<Point2> {
         sweep -= std::f64::consts::TAU;
     }
     let r = dist(f, c);
-    let n = (sweep.abs() / 10f64.to_radians()).ceil().max(2.0) as u32;
+    let step = if r > ARC_SAG { 2.0 * (1.0 - ARC_SAG / r).acos() } else { std::f64::consts::PI };
+    let n = (sweep.abs() / step).ceil().max(2.0) as u32;
     (1..n)
         .map(|k| {
             let a = a0 + sweep * f64::from(k) / f64::from(n);
@@ -385,15 +393,29 @@ fn the_kernel_pocket_cuts_the_arcs_of_the_old_planner() {
 /// set of a closed pocket with an island is the old one for Inside and
 /// Outside (pinned by `ring_set.rs`; their moves differ only by the named
 /// link order, `docs/decisions/4648-island-rings.md`, so they are not
-/// read here). Open:
-/// - round a part: the kernel rings stop at the stock edge, the old rings
-///   run on into the air round the stock as whole rings;
-/// - the same ring, but other chord points or another start point: the
-///   place gap is the sagitta of the chords (up to 0.08 mm), over `TOL`.
+/// read here). The island pocket with Auto holds (`island_auto`). Open:
+/// round a part, the kernel rings stop at the stock edge, and the old
+/// rings run on into the air round the stock as whole rings.
 #[test]
 #[ignore = "known-fail #4648 | kernel_laws | move_compare::the_kernel_pocket_cuts_the_moves_of_the_old_planner | the kernel's moves differ from the old planner's:"]
 fn the_kernel_pocket_cuts_the_moves_of_the_old_planner() {
-    let bad = read(cases(|n| !holds(n) && !super::ring_set::rings_of_the_old_set(n)));
+    let bad = read(cases(|n| !holds(n) && !island_auto(n) && !super::ring_set::rings_of_the_old_set(n)));
     // known-fail-assert
+    assert!(bad.is_empty(), "the kernel's moves differ from the old planner's:\n{}", bad.join("\n"));
+}
+
+/// The island pocket with Auto: the two sides have the same ring set.
+fn island_auto(n: &str) -> bool {
+    n.starts_with("pocket with an island") && n.ends_with(" Auto")
+}
+
+/// #4648, the place gap: the kernel cuts the ring round the island as two
+/// arcs, the old planner as one arc and fine chords. Each is within `TOL`
+/// of the circle; a reader with 10-degree chords read 0.0456 mm there.
+#[test]
+fn the_kernel_island_pocket_with_auto_cuts_the_moves_of_the_old_planner() {
+    let c = cases(island_auto);
+    assert_eq!(c.len(), 2, "Waterline and OffsetRings");
+    let bad = read(c);
     assert!(bad.is_empty(), "the kernel's moves differ from the old planner's:\n{}", bad.join("\n"));
 }
