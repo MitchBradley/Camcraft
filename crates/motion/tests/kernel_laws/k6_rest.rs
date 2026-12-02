@@ -130,6 +130,12 @@ fn the_rest_pocket_never_moves_at_rapid_under_the_top() {
         };
         let low: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid && m.to.z < TOP - 1e-9).collect();
         assert!(low.is_empty(), "{entry:?}: a rapid ends under the stock top: {low:?}");
+        // Each move under the stock top (the entries, the links and the
+        // exits too) keeps the tool centre in the pocket's own centre area.
+        let own = plate().offset(-R + 0.01).expect("the pocket's centre area");
+        for m in path.moves.iter().filter(|m| m.to.z < TOP - 1e-9) {
+            assert!(own.contains(Point2::new(m.to.x, m.to.y)), "{entry:?}: a move under the top ends at ({:.3}, {:.3}), out of the pocket's centre area", m.to.x, m.to.y);
+        }
     }
     // The Plunge entry is planned (a cleared column), not refused.
     rest_pocket_on_kernel(&plate(), &params(PocketStrategy::Waterline, Entry3D::Plunge), &previous()).expect("the rest pocket enters in the cleared area");
