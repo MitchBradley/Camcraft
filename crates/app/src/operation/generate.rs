@@ -1051,13 +1051,27 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                         .flatten(),
                     around_part: around_band,
                 };
-                let mut path = machining2d::pocket_on_kernel(&region, &pp, &holes, &side)?;
+                // #3753: the kernel cuts only what the entered previous
+                // tool left (`out_of_scope` refused the other rest source).
+                let plan = |pp: &PocketParams| match rest {
+                    Some(r) => machining2d::rest_pocket_on_kernel(&region, pp, r),
+                    None => machining2d::pocket_on_kernel(&region, pp, &holes, &side),
+                };
+                let mut path = plan(&pp)?;
                 if let Some(m) = carry_need!(&region, &path) {
                     pp.links.approach.material_top = Some(m);
                     lk = pp.links;
-                    path = machining2d::pocket_on_kernel(&region, &pp, &holes, &side)?;
+                    path = plan(&pp)?;
                 }
                 super::predrilled_entry::say(&mut path, hole_notes);
+                if rest.is_some() {
+                    // #3354: the rest areas have no start side; say so by name.
+                    if *pass_start != machining2d::PassStart::Auto {
+                        super::predrilled_entry::say(&mut path, vec![machining2d::PASS_START_REST_NOTE.to_owned()]);
+                    }
+                    // No entry or exit of a rest pass is in the air round the stock.
+                    break 'pocket (region, path);
+                }
                 // The verifier reads the air round the stock as no wall.
                 break 'pocket (machining2d::kernel_pocket_reach(&region, &pp, &side)?, path);
             }

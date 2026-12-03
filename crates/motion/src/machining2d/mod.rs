@@ -109,6 +109,7 @@ mod kernel_level;
 mod kernel_held;
 mod kernel_pocket;
 mod kernel_region;
+mod kernel_rest;
 mod ring_fill;
 mod ring_links;
 mod ring_side;
@@ -228,6 +229,7 @@ pub use kernel_pocket::{
     KERNEL_NO_BLEND, KERNEL_POCKET_ADAPTIVE, KERNEL_POCKET_INCOMPLETE, KERNEL_POCKET_NOT_AS_ASKED, KERNEL_POCKET_NOTE, KERNEL_POCKET_ZIGZAG, KERNEL_RETRACT_AT_CLEARANCE, KernelPocketPlan, kernel_pocket_reach, kernel_side, link_policy, pocket_kernel_plans, pocket_on_kernel,
     resolved_strategy,
 };
+pub use kernel_rest::{KernelRestAreas, kernel_rest_areas, rest_pocket_kernel_plans, rest_pocket_on_kernel};
 pub use kernel_region::{
     bounds_of as kernel_bounds_of, contour_material, pocket_region as kernel_pocket_region,
     pocket_selection as kernel_pocket_selection, selection_of_area, selection_of_picks,
