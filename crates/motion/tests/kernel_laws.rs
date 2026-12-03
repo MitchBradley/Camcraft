@@ -53,6 +53,8 @@ mod k3_spiral_break;
 mod kit_geo;
 #[path = "kernel_laws/move_compare.rs"]
 mod move_compare;
+#[path = "kernel_laws/place_gap.rs"]
+mod place_gap;
 #[path = "kernel_laws/start_side.rs"]
 mod start_side;
 #[path = "kernel_laws/ring_set.rs"]
