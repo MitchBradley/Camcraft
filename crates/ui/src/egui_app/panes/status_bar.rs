@@ -89,7 +89,7 @@ pub fn status(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconS
             // #2262: placed before the status line, which fills what is
             // left; behind it a label ran past the line onto the door.
             if !experimental.is_empty() {
-                ui.label(RichText::new(experimental_label(experimental.len())).color(pal.text_faint).small())
+                ui.label(RichText::new(experimental_label(experimental.len())).color(pal.text_dim).small())
                     .on_hover_text(format!("Planned by the path kernel; the post is held: {}", experimental.join(", ")));
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
