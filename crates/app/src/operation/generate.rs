@@ -672,7 +672,8 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                 )));
             }
             // #4303: the finish sequence rides picked closed rings cut in
-            // computer, without tabs; every other form is refused by name.
+            // computer, without tabs (#4308: or picked open runs, below);
+            // every other form is refused by name.
             if finish.is_some() {
                 let why = if sketch_contour.is_some() {
                     Some("a DXF sketch source".to_string())
@@ -804,9 +805,11 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                                         && m.ends_with("no safe cutting room remains")
                             )
                     };
-                    if finish.is_some() && !runs.is_empty() {
+                    // #4308: open runs take the finish sequence alone;
+                    // rings and runs in one pick list are not banded yet.
+                    if finish.is_some() && !runs.is_empty() && !region.is_empty() {
                         return Err(GenError::Invalid(
-                            "the finish sequence cuts picked closed rings only, not open runs; turn the finish sequence off".into(),
+                            "the finish sequence cuts picked closed rings or picked open runs, not the two in one operation; pick one kind, or turn the finish sequence off".into(),
                         ));
                     }
                     let rings = |cp: &ContourParams| {
@@ -875,8 +878,33 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                     // no tilt frame: world facets are the job's frame).
                     let stock_at = |z: f64| stock_facets.as_deref().map_or(Ok(None), |f| cut(f, &[], z));
                     let part_at = |z: f64| if keep_parts.is_empty() { Ok(None) } else { cut(&keep_parts, &[], z) };
+                    let banded = finish.is_some() && !runs.is_empty();
+                    if let Some(f) = finish.as_ref().filter(|_| banded) {
+                        // #4308: every run at one radial band, then the
+                        // next band. The gate above leaves no rings, no
+                        // tabs, no 'Do not touch' and no control comp here.
+                        path = machining2d::contour_finish_each(&cp, f, *finish_feed, |bp| {
+                            let mut band = Toolpath::new(Vec::new());
+                            for run in &runs {
+                                let next = if part_solid {
+                                    machining2d::contour_open_run(run, bp, &section_at)
+                                } else {
+                                    machining2d::contour_open_run_sided(run, bp, *side, &stock_at, &part_at)
+                                };
+                                let next = next.map_err(|e| e.after_moves(&band.moves))?;
+                                let said = next.notes.clone();
+                                band = stitch(band, next);
+                                for n in said {
+                                    if !band.notes.contains(&n) {
+                                        band.notes.push(n);
+                                    }
+                                }
+                            }
+                            Ok(band)
+                        })?;
+                    }
                     let multi_items = !region.is_empty() || runs.len() > 1;
-                    for run in &runs {
+                    for run in runs.iter().filter(|_| !banded) {
                         // #1015: a run refused shows the rings and runs before it.
                         let res = if part_solid {
                             match avoid_active {
@@ -1273,13 +1301,22 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
             // the one it always was. The rest planner takes no keep-out,
             // so rest + "Do not touch" is a feature gap, never a silent
             // gouge: `verify_avoid` below still blocks a hit on the post.
+            // #1449: the plain Spiral plan is seated on a drilled hole the
+            // Pocket's proof holds open; every other plan says it is not read.
+            let (holes, hole_notes) = if lk.approach.predrilled {
+                let trochoidal = *method == machining2d::AdaptiveMethod::Trochoidal;
+                let unread = super::predrilled_entry::adaptive_unread(rest.is_some(), trochoidal, avoid_spec.is_some());
+                super::predrilled_entry::proved_for_adaptive(unread, &drills_ahead, d * 0.5, verify_prior.get(), frame.is_some())
+            } else {
+                (Vec::new(), Vec::new())
+            };
             let adaptive = |pp: &PocketParams| match (rest, method, avoid_spec.as_ref()) {
                 (Some(r), _, _) => machining2d::rest_adaptive_previous(&region, pp, r, ahead_cols.as_ref()),
                 (None, machining2d::AdaptiveMethod::Spiral, Some(spec)) => {
                     machining2d::adaptive_spiral_avoid_on(&region, pp, spec, corner_relief, &side)
                 }
                 (None, machining2d::AdaptiveMethod::Spiral, None) => {
-                    machining2d::pocket_started_on(&region, pp, &[], corner_relief, &side)
+                    machining2d::pocket_started_on(&region, pp, &holes, corner_relief, &side)
                 }
                 // #1733: the loops are arcs already; the option is
                 // refused by name, never ignored (`sane` says it first).
@@ -1304,6 +1341,7 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
             if rest.is_some() && *pass_start != machining2d::PassStart::Auto {
                 super::predrilled_entry::say(&mut path, vec![machining2d::PASS_START_REST_NOTE.to_owned()]);
             }
+            super::predrilled_entry::say(&mut path, hole_notes);
             relief_zones = zones;
             (relieved_region, path)
         }
@@ -1456,8 +1494,17 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
             // Adaptive, off the shell (whose rings the method never
             // replaces). Its loops are not planned from the air.
             let troch = matches!(strategy, PocketStrategy::Adaptive) && !*shell && *method == machining2d::AdaptiveMethod::Trochoidal;
-            let air = matches!(strategy, PocketStrategy::Adaptive) && !*shell && !*rest_rough && !troch;
-            let region = super::open_side::open_footprint(region, source_built, frame.is_some(), &src, &neighbour_parts, stock_region.as_ref(), d * 0.5, air)?;
+            // A tool that is not centre-cutting (an indexable face mill)
+            // on rings started Outside takes the same band: each level's
+            // start ring runs in the air past the stock edge and the level
+            // is entered there, never by a plunge or ramp into the stock.
+            let rings_air = matches!(strategy, PocketStrategy::OffsetRings | PocketStrategy::Waterline)
+                && *pass_start == machining2d::PassStart::Outside
+                && !tool.center_cutting
+                && !*shell
+                && !*rest_rough;
+            let air = (matches!(strategy, PocketStrategy::Adaptive) && !*shell && !*rest_rough && !troch) || rings_air;
+            let region = super::open_side::open_footprint(region, source_built, frame.is_some(), &src, &neighbour_parts, stock_region.as_ref(), d * 0.5, air, *stock_to_leave)?;
             let air_stock = if air && source_built && matches!(src, SrcRef::Entity(_)) { stock_region.as_ref() } else { None };
             // #4739: each level's fit is judged by the tip the verify trusts.
             // #4976: and by its flute length, where the tip's arc ends.
@@ -1485,7 +1532,7 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
             // #1950: steel in the air band refuses the op by name.
             if let Some(st) = air_stock {
                 let named: Vec<_> = fixture_names.iter().map(String::as_str).zip(fixtures.iter()).collect();
-                super::open_side::air_band_refusal(&region, st, &named, pp.bottom_z)?;
+                super::open_side::air_band_refusal(&region, st, &named, pp.bottom_z, *stock_to_leave, rings_air)?;
             }
             // Re-machining (M3.1 D): what the program ahead of this
             // pocket left standing bounds the coarse run, so it cuts
@@ -2481,7 +2528,7 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                 frame.as_ref(),
             )?;
             // #1950: Multi-Axis Rough keeps the old band (an open choice).
-            let region = super::open_side::open_footprint(region, source_built, frame.is_some(), &src, &neighbour_parts, stock_region.as_ref(), d * 0.5, false)?;
+            let region = super::open_side::open_footprint(region, source_built, frame.is_some(), &src, &neighbour_parts, stock_region.as_ref(), d * 0.5, false, 0.0)?;
             let pp = Pocket3DParams {
                 links: lk,
                 tool_diameter: d,
@@ -2931,8 +2978,8 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
         // not a boundary line). A V-bit cuts wider than the kerf's claim;
         // that tooling question is M10.1's.
         // #1869: a sketch pick rides its own analytic strokes.
-        OpParams::Trace { stepdown, feed, plunge_feed, climb, .. }
-        | OpParams::Engrave { stepdown, feed, plunge_feed, climb, .. } => {
+        OpParams::Trace { stepdown, feed, plunge_feed, climb, picks, .. }
+        | OpParams::Engrave { stepdown, feed, plunge_feed, climb, picks, .. } => {
             let trace = TraceParams {
                 clearance_z: hl.clearance,
                 retract_z: hl.retract,
@@ -2945,6 +2992,14 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                 stock_top: lk.approach.stock_top,
             };
             if let Some(strokes) = &sketch_mark {
+                // #3325: a pick re-seats a closed loop; a sketch stroke is
+                // not one, so the pick is refused by name, never dropped.
+                if !picks.is_empty() {
+                    let kind = params.kind().info().label;
+                    return Err(GenError::Invalid(format!(
+                        "{kind}: a start or exit point is not taken on a sketch pick yet - its strokes are cut in their drawn order; clear the point on this operation"
+                    )));
+                }
                 // #1869 with #3349: the strokes are not loops, so no
                 // keep-out is planned into them. A "Do not touch" spec
                 // judges them after fixture routing (`protect_path`).
@@ -2952,10 +3007,19 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
             } else {
                 let region = region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?;
                 // #3349: Engrave plans each level clear of "Do not touch".
-                // Trace keeps its line; `protect_path` judges it below.
+                // #3325: Trace/Engrave loops without keep-out route through
+                // `trace_picked` (1.5x tool diameter reach); keep-out Engrave
+                // refuses a pick by name until `trace_avoid` supports picks.
                 let path = match (&avoid_spec, &params) {
-                    (Some(spec), OpParams::Engrave { .. }) => machining2d::trace_avoid(&region, &trace, spec)?,
-                    _ => machining2d::trace(&region, &trace)?,
+                    (Some(spec), OpParams::Engrave { .. }) if !spec.is_empty() => {
+                        if !picks.is_empty() {
+                            return Err(GenError::Invalid(
+                                "Engrave: a start or exit point is not taken with 'Do not touch' yet - clear the point or the keep-out".into(),
+                            ));
+                        }
+                        machining2d::trace_avoid(&region, &trace, spec)?
+                    }
+                    _ => machining2d::trace_picked(&region, &trace, picks, d * 1.5)?,
                 };
                 (region, path)
             }
@@ -3328,6 +3392,9 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                     drilling::axial_doors(&material.facets, holes, d, hl.bottom, drilling::THROUGH_CLEAR)?;
                 }
                 let run = break_through.unwrap_or(drilling::THROUGH_CLEAR);
+                // The tap cycle: stated, or Auto with a tap (`auto_kind`).
+                let taps = matches!(cycle, drilling::CycleChoice::Tap | drilling::CycleChoice::FloatingTap)
+                    || (*cycle == drilling::CycleChoice::Auto && tool.kind == crate::tools::ToolKind::Tap);
                 let tip_run = if hl.bottom.is_none() && holes.iter().any(|h| h.through) {
                     drilling::through_tip_run(&tool, *cycle, run, tip_from)?
                 } else {
@@ -3387,6 +3454,13 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                             Some(dex) => reach(Some(super::drill_prior::PriorRead { dex, revolved: lathe_axial }))?,
                             None => return Err(raw),
                         }
+                    }
+                    // #5180: a tap cuts only the thread form - each hole
+                    // must be drilled ahead in the stock the program
+                    // ahead leaves, or the tap is refused by name.
+                    if taps {
+                        let stock = stock_facets.as_deref().or(matches!(src, SrcRef::Stock).then_some(&material.facets[..]));
+                        super::tap_entry::judge(holes, &t, &tool, stock, &mut verify_prior, lathe_axial)?;
                     }
                     Ok(t)
                 })?
@@ -3679,21 +3753,27 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                 m_gen,
                 frame.as_ref(),
             )?;
-            let path = crate::turning::groove_rough_in(
-                &material.facets,
-                &crate::turning::GrooveRoughParams {
-                    clearance_z: hl.clearance,
-                    top_z: req_z(hl.top, "Top of Part Z")?,
-                    bottom_z: req_z(hl.bottom, "Bottom of Part Z")?,
-                    stepdown: *stepdown,
-                    stock_to_leave: *stock_to_leave,
-                    feed: *feed,
-                    plunge_feed: *plunge_feed,
-                    blade_width: tool.width,
-                    tolerance: *tolerance,
-                },
-                turn_stock,
-            )?;
+            let gp = crate::turning::GrooveRoughParams {
+                clearance_z: hl.clearance,
+                top_z: req_z(hl.top, "Top of Part Z")?,
+                bottom_z: req_z(hl.bottom, "Bottom of Part Z")?,
+                stepdown: *stepdown,
+                stock_to_leave: *stock_to_leave,
+                feed: *feed,
+                plunge_feed: *plunge_feed,
+                blade_width: tool.width,
+                tolerance: *tolerance,
+            };
+            let path = crate::turning::groove_rough_in(&material.facets, &gp, turn_stock)?;
+            // #3331 slice 3: the user's start and exit picks, under the blade law.
+            let law = crate::turning::BladePickLaw {
+                kind: "Groove Rough",
+                width: tool.width,
+                leave: *stock_to_leave,
+                tolerance: *tolerance,
+                window: (gp.top_z, gp.bottom_z),
+            };
+            let path = crate::turning::with_blade_picks(path, &material.facets, stock_facets.as_deref(), &params.path_picks(), &law)?;
             (region, path)
         }
         OpParams::GrooveFinish {
@@ -3716,19 +3796,25 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                 m_gen,
                 frame.as_ref(),
             )?;
-            let path = crate::turning::groove_finish_in(
-                &material.facets,
-                &crate::turning::GrooveFinishParams {
-                    clearance_z: hl.clearance,
-                    top_z: req_z(hl.top, "Top of Part Z")?,
-                    bottom_z: req_z(hl.bottom, "Bottom of Part Z")?,
-                    feed: *feed,
-                    plunge_feed: *plunge_feed,
-                    blade_width: tool.width,
-                    tolerance: *tolerance,
-                },
-                turn_stock,
-            )?;
+            let gp = crate::turning::GrooveFinishParams {
+                clearance_z: hl.clearance,
+                top_z: req_z(hl.top, "Top of Part Z")?,
+                bottom_z: req_z(hl.bottom, "Bottom of Part Z")?,
+                feed: *feed,
+                plunge_feed: *plunge_feed,
+                blade_width: tool.width,
+                tolerance: *tolerance,
+            };
+            let path = crate::turning::groove_finish_in(&material.facets, &gp, turn_stock)?;
+            // #3331 slice 3: the user's start and exit picks, under the blade law.
+            let law = crate::turning::BladePickLaw {
+                kind: "Groove Finish",
+                width: tool.width,
+                leave: 0.0,
+                tolerance: *tolerance,
+                window: (gp.top_z, gp.bottom_z),
+            };
+            let path = crate::turning::with_blade_picks(path, &material.facets, stock_facets.as_deref(), &params.path_picks(), &law)?;
             (region, path)
         }
         OpParams::Part {
