@@ -1116,6 +1116,9 @@ fn run_job_arms(job: GenJob, engine: camcraft_motion::pathkernel::PlannerEngine)
                     path = plan(&pp)?;
                 }
                 super::predrilled_entry::say(&mut path, hole_notes);
+                // #1449: a typed hole that ends above the deepest cut is
+                // refused on the kernel route too, as on the old planner.
+                super::predrilled_typed::deep_enough(&pp.links.approach, &path).map_err(GenError::Invalid)?;
                 if rest.is_some() {
                     // #3354: the rest areas have no start side; say so by name.
                     if *pass_start != machining2d::PassStart::Auto {
