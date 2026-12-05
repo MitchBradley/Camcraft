@@ -415,6 +415,7 @@ skill and this layer disagree, this layer is correct.
   PR (**Each record names its agent**) and did not build a train of it. The
   review shows these checks and their results. They take the place of the
   table of **Review tier**.
+  - Each entry of the table passes **Train membership**.
   - Each commit that the train adds on top of `main` is a commit of a
     listed source PR head, or a train merge.
   - `git show --remerge-diff` is empty for each train merge, at the two
@@ -425,11 +426,24 @@ skill and this layer disagree, this layer is correct.
     head in the table.
   - The two tests of **A safety PR is read from the diff** have no hit on
     the diff of the final train PR.
-  - The body lists each `Fixes #N` and `Refs #N` of the source PRs.
+  - The body lists each `Fixes #N` and `Refs #N` of the source PRs, and no
+    other.
+- **Train membership.** Each head that the final train PR lists must be in
+  the train. The reviewer and the merger check each entry with `git
+  merge-base --is-ancestor`.
+  - Each source head is an ancestor of the level-1 train head that the table
+    names for it.
+  - Each listed level-1 train head is an ancestor of the final train head.
+  - When a level-1 train is the final train, each source head is an ancestor
+    of that head.
+  - An exit code that is not 0 fails the check. Then the train does not
+    merge.
 - **Final train merge.** Immediately before the merge, the merger reads all
   of this at GitHub. If one item is not true, the train does not merge.
   - For the final train PR: the **Merge loop conditions**, with the **Train
     review** for condition 2 and the **Train run** for condition 4.
+  - For each entry of the table: **Train membership**. The merger runs the
+    check again, also when the review shows it.
   - For each source PR: the **Merge loop conditions** 1 to 5 and **Train
     riders**. Each source head is still the head in the table. No
     source PR has an open review thread with a `BLOCKER`. The merger
@@ -451,8 +465,9 @@ skill and this layer disagree, this layer is correct.
     comment that gives the reason.
 - **After a train merge.** The merger does these steps.
   - It confirms at GitHub that each source PR shows as merged, and that each
-    issue of a `Fixes #N` line is closed. If an issue is open, it closes it
-    with a comment that names the merge commit. If a source PR does not show
+    issue of a `Fixes #N` line is closed. If an issue is open and the head of
+    its source PR is an ancestor of the merge commit, it closes the issue
+    with a comment that names that commit. If a source PR does not show
     as merged, it finds the reason and records it on that PR.
   - It removes `in-review` from each fixed issue. It comments on each source
     PR: the train PR, the **Train review**, the merge commit and the

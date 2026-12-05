@@ -364,6 +364,8 @@ set before merging: the plan changes.
     --json databaseId,displayTitle,status,conclusion,url
   gh run view <run id> --json jobs      # the step "Batch gate tier" ran
   git show --remerge-diff <train merge sha>
+  git merge-base --is-ancestor <source head> <level-1 head>   # exit 0
+  git merge-base --is-ancestor <level-1 head> <final head>    # exit 0
   ```
 - A PR under the safety floor (posted G-code, a collision or gouge check,
   stock simulation, geometry) merges alone, as a batch of one. A breaking

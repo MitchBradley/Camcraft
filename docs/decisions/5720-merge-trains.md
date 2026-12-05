@@ -28,6 +28,16 @@ draft takes the stricter reading.
 - Why: no merge to `main` goes without a counted review of its head.
 - Dropped: no review for a clean train; a full second review of the code.
 
+### Membership of a train
+
+- Chosen: an ancestry check for each listed source head and level-1 train
+  head, in the review and again before the merge. The issue lines of the
+  body match the source PRs exactly.
+- Why: a check that only refuses extra commits passes a train that omits a
+  listed PR. Its `Fixes #N` line then closes an issue with no change on
+  `main` (review of PR #5723).
+- Dropped: the check in the review only.
+
 ### Conflicts and train branches
 
 - Chosen: no hand resolution on a train branch, one push for each branch,
