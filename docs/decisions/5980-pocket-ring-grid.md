@@ -37,3 +37,16 @@ step, because the rings stay denser than the grid's cells in
 `crossing_arcs`. The output itself also grows as the inverse of the step.
 Cost to change later: none, because the grid is internal and has no output
 effect.
+
+**Continuation (second-session, 2026-12-07).** h2-mk-worker-5980 held this
+fix on mkinney/Camcraft branch `issue/5980-pocket-fuzz-slow` (head
+`b7e86018f`) and released it for an effort:high worker. This branch ports
+that commit unchanged (cherry-pick `1d22f1368` of `b7e86018f` onto main
+`037cee128`) to a branch of NeoTech/Camcraft, so review fixes can be
+pushed here. Dropped: a PR from the fork head - review fixes cannot be
+pushed there by this session, and a fork PR waits for a human merge.
+Verified on `037cee128` before the port: `waterline_passes` on the fuzz
+case took 91.9 s at step 0.0004 (debug, camcraft-local); the ported fix
+takes 3.2 s on the same input and harness, with the same point count
+(181 021), and the three `seg_grid` tests pass. The minimum absolute step
+stays dropped, as above.
