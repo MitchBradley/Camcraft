@@ -334,7 +334,7 @@ pub(super) fn run_rest_with(
     method: AdaptiveMethod,
 ) -> Result<(Toolpath, StockReport), GenError> {
     guard_input(facets, footprint, p)?;
-    let r = p.tool_diameter * 0.5;
+    let (r, c) = (p.tool_diameter * 0.5, p.links.approach.tool_corner); // #4967: the judged tip
     // #2012: the regular ladder walks the stepdown of the approach's mode;
     // #2088's flat floors join it as before.
     let zs = cut_levels(facets, p, coarse_step(p))?;
@@ -347,12 +347,12 @@ pub(super) fn run_rest_with(
     let dex = match mask {
         Some(prev) => {
             let mut d = prev.to_stock();
-            subtract_upright(&mut d, &coarse.moves, r)?;
+            subtract_upright(&mut d, &coarse.moves, r, c)?;
             d
         }
         None => {
             let (mut d, _) = sim_of(facets, footprint, p)?;
-            subtract_upright(&mut d, &coarse.moves, r)?;
+            subtract_upright(&mut d, &coarse.moves, r, c)?;
             d
         }
     };
@@ -404,7 +404,7 @@ pub(super) fn run_rest_with(
         Some(prev) => prev.to_stock(),
         None => sim_of(facets, footprint, p)?.0,
     };
-    subtract_upright(&mut dex, &path.moves, r)?;
+    subtract_upright(&mut dex, &path.moves, r, c)?;
     // `Stock::measure` samples the model on the stock's own lattice -
     // the part surface this verdict always measured against.
     Ok((path, dex.measure(facets, footprint, EPS)))

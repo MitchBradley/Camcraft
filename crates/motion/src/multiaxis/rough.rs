@@ -61,6 +61,11 @@ pub fn multiaxis_rough_prev(
     mask: Option<&Columns<'_>>,
     shank: Option<&Shank>,
 ) -> Result<Toolpath, GenError> {
-    let base = crate::machining3d::pocket3d_prev(facets, footprint, p, mask)?;
-    stamp_axes(&base, facets, p.tool_diameter * 0.5, c, shank)
+    let mut base = crate::machining3d::pocket3d_prev(facets, footprint, p, mask)?;
+    crate::machining3d::name_skips(&mut base.notes, "Multi-Axis Rough");
+    let mut posed = stamp_axes(&base, facets, p.tool_diameter * 0.5, c, shank)?;
+    // #4967: the stamp builds a new path; the ladder's notes (skipped
+    // levels, entry stand-ins) must not go silent with it.
+    posed.notes.splice(0..0, base.notes);
+    Ok(posed)
 }

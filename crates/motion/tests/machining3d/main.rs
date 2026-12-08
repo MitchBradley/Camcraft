@@ -21,6 +21,7 @@ mod pocket3d_troch;
 mod pocket_refusal;
 mod posed_subtract;
 mod predrilled;
+mod rest_ball_tip;
 mod rest_narrow_band;
 mod solid_law;
 mod stock_seam;
