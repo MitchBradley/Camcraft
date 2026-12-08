@@ -50,7 +50,7 @@ impl Key {
             .into_iter()
             .filter(|(_, e)| model::is_operation(w, e) && !program_entry::is_entry(w, e))
             .map(|(name, e)| {
-                let st = OperationState::of(w, &e);
+                let st = OperationState::of(state, &e);
                 let op = model::operation_of(w, &e);
                 let setup = op.as_ref().and_then(|o| o.setup.as_deref());
                 OpKey {

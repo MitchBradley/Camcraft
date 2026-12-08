@@ -16,7 +16,6 @@ use egui::{RichText, ScrollArea, Ui};
 use camcraft_app::model;
 use camcraft_app::operation;
 use camcraft_app::schema::Operation;
-use camcraft_app::verify::Warning;
 use crate::operation_state::{OperationState, Word};
 
 use crate::operations::{fold_warnings, unresolved_note};
@@ -223,14 +222,16 @@ pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &T
 pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout::Tone, Vec<String>) {
     use super::layout::Tone;
     let ent = model::find_by_name(&state.world, target);
-    let (warnings, notes): (Vec<Warning>, Vec<String>) = ent
+    let notes: Vec<String> = ent
         .as_ref()
         // #2201: read in place - a clone of the whole path each frame.
-        .and_then(|e| model::with_toolpath(&state.world, e, |tp| (tp.warnings.clone(), tp.path.notes.clone())))
+        .and_then(|e| model::with_toolpath(&state.world, e, |tp| tp.path.notes.clone()))
         .unwrap_or_default();
+    // #5886: judged against the live workholding, as the post gate does.
+    let warnings = ent.as_ref().map(|e| state.live_warnings(e)).unwrap_or_default();
     // #5488: the one operation state; the count and the word are shared
     // with the pills, the Browser row and the status line.
-    let os = ent.as_ref().map(|e| OperationState::of(&state.world, e));
+    let os = ent.as_ref().map(|e| OperationState::of(state, e));
     let moves = os.as_ref().map_or(0, |o| o.moves);
     let mut details: Vec<String> = fold_warnings(&warnings);
     details.extend(super::approach_page::entry_status_lines(&notes));
@@ -276,7 +277,7 @@ fn status(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens) {
     // #261: a warning line that names a move frames it on click (the
     // fold lines lead `details`, aligned with `warning_focus`).
     let focus: Vec<Option<[f64; 3]>> = model::find_by_name(&state.world, target)
-        .and_then(|e| model::with_toolpath(&state.world, &e, crate::path_lines::warning_focus))
+        .map(|e| state.warning_focus(&e))
         .unwrap_or_default();
     let links: Vec<bool> = focus.iter().map(Option::is_some).collect();
     let inks = text_inks(ui, &state.world);

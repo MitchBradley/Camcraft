@@ -95,6 +95,7 @@ mod raw_stock_row;
 mod layout;
 mod pane_fold;
 mod operation_state;
+mod live_fixture_warnings;
 mod fold_card;
 mod fold_shots;
 mod issues_shots;

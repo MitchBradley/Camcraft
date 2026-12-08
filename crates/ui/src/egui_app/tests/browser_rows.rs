@@ -99,7 +99,7 @@ fn each_state_has_a_word_and_a_glyph_from_operation_state() {
     let h = seeded();
     let w = &h.state().state.world;
     let e = model::find_by_name(w, "Contour1").expect("seed op");
-    let os = OperationState::of(w, &e);
+    let os = OperationState::of(&h.state().state, &e);
     let (rows, _) = panes::browser_rows(&h.state().state);
     let st = rows.iter().find(|r| r.label == "Contour1").and_then(|r| r.state.clone()).expect("state column");
     assert_eq!((st.word, st.glyph), (row_tag(os.word), row_state_glyph(os.word)));

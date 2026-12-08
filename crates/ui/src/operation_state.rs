@@ -6,7 +6,9 @@
 
 use camcraft_app::model;
 use camcraft_app::operation::{self, OpStatus};
-use flecs_ecs::prelude::{Entity, World};
+use flecs_ecs::prelude::Entity;
+
+use crate::state::State;
 
 /// The state word every surface shows (the post gate's own verdict is
 /// untouched: this only says what the gate will do).
@@ -39,7 +41,8 @@ pub struct OperationState {
     pub failure: Option<String>,
     /// Moves of the cached toolpath.
     pub moves: usize,
-    /// All warnings of the cached toolpath: the one count of every surface.
+    /// All warnings of the cached toolpath, the first-traverse verdicts
+    /// judged live (#5886): the one count of every surface.
     pub warnings: usize,
     /// How many of them stop the post.
     pub refusing: usize,
@@ -48,18 +51,17 @@ pub struct OperationState {
 }
 
 impl OperationState {
-    /// Read the operation `e` of `w`.
+    /// Read the operation `e` of the document of `state`.
     #[must_use]
-    pub fn of(w: &World, e: &Entity) -> Self {
-        let (moves, warnings, refusing, notes) = model::with_toolpath(w, e, |tp| {
-            (
-                tp.path.len(),
-                tp.warnings.len(),
-                tp.warnings.iter().filter(|x| x.blocks_post()).count(),
-                crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len(),
-            )
+    pub fn of(state: &State, e: &Entity) -> Self {
+        let w = &state.world;
+        let (moves, notes) = model::with_toolpath(w, e, |tp| {
+            (tp.path.len(), crate::egui_app::approach_page::entry_status_lines(&tp.path.notes).len())
         })
-        .unwrap_or((0, 0, 0, 0));
+        .unwrap_or((0, 0));
+        let live = state.live_warnings(e);
+        let warnings = live.len();
+        let refusing = live.iter().filter(|x| x.blocks_post()).count();
         let blocked = operation::tool_gate::tool_problem_of(w, e);
         let mut failure = None;
         let word = if blocked.is_some() {

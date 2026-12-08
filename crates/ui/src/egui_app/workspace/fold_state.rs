@@ -35,7 +35,7 @@ pub(crate) fn browser_state(state: &State) -> Option<ChipState> {
         total += 1;
         // The one operation state (#5488): the tree row and the band count
         // the same warnings.
-        let st = OperationState::of(w, &e);
+        let st = OperationState::of(state, &e);
         warned += st.warnings;
         match st.word {
             Word::Blocked => blocked += 1,
@@ -71,7 +71,7 @@ pub(crate) fn properties_state(state: &State) -> Option<ChipState> {
     let UiTarget::Operation(name) = &state.ui_target else { return None };
     let w = &state.world;
     let e = model::find_by_name(w, name)?;
-    let st = OperationState::of(w, &e);
+    let st = OperationState::of(state, &e);
     let count = st.warning_count_text();
     Some(match st.word {
         Word::Blocked => chip(ChipTone::Attention, "Blocked", st.blocked.clone().unwrap_or_default()),

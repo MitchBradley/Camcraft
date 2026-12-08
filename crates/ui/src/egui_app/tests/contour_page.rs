@@ -54,7 +54,7 @@ fn pane_labels(h: &H) -> Vec<String> {
 fn state_of(h: &H) -> OperationState {
     let w = &h.state().state.world;
     let e = model::find_by_name(w, "Contour1").expect("the seed's op");
-    OperationState::of(w, &e)
+    OperationState::of(&h.state().state, &e)
 }
 
 fn band(h: &H) -> op_page::Band {

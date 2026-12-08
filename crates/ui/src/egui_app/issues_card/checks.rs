@@ -92,17 +92,15 @@ fn paths(state: &State) -> Paths {
             continue;
         }
         p.ops += 1;
-        let word = OperationState::of(w, &e).word;
+        let word = OperationState::of(state, &e).word;
         if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused) {
             continue;
         }
         // One exhaustive classification (`check_class`): every warning that
         // stops the post fails a row or leaves its operation unjudged.
-        let (hit, fix, unjudged) = model::with_toolpath(w, &e, |tp| {
-            let any = |c: CheckClass| tp.warnings.iter().any(|x| x.blocks_post() && class(x) == c);
-            (any(CheckClass::Collision), any(CheckClass::Fixture), any(CheckClass::Unjudged))
-        })
-        .unwrap_or((false, false, false));
+        let live = state.live_warnings(&e);
+        let any = |c: CheckClass| live.iter().any(|x| x.blocks_post() && class(x) == c);
+        let (hit, fix, unjudged) = (any(CheckClass::Collision), any(CheckClass::Fixture), any(CheckClass::Unjudged));
         if !unjudged {
             p.current += 1;
         }

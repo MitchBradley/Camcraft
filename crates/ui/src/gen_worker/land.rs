@@ -37,7 +37,7 @@ impl State {
                 // (M1.1); the path itself is mm law, always.
                 let unit = self.units();
                 // #5488: the count and the refusal come from the one operation state.
-                let os = model::find_by_name(&self.world, name).map(|e| crate::operation_state::OperationState::of(&self.world, &e));
+                let os = model::find_by_name(&self.world, name).map(|e| crate::operation_state::OperationState::of(self, &e));
                 // #5504: a refused path stands in the Jobs tab from the
                 // operation state; only a clean end is a short log item.
                 if background && let Some(end) = job_end(os.as_ref()) {

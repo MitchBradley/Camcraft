@@ -18,7 +18,7 @@ const BULLET: &str = "\u{b7}";
 fn contour_state(h: &pane_fold::H) -> OperationState {
     let w = &h.state().state.world;
     let e = model::find_by_name(w, "Contour1").expect("the seed's op");
-    OperationState::of(w, &e)
+    OperationState::of(&h.state().state, &e)
 }
 
 fn browser_row_suffix(h: &pane_fold::H) -> String {

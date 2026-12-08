@@ -138,6 +138,8 @@ mod fixture_view;
 mod locate_ui;
 #[path = "state_move_by.rs"]
 mod move_by;
+#[path = "state_live_warnings.rs"]
+mod live_warnings;
 #[path = "state_fixture_turn.rs"]
 mod fixture_turn_ui;
 pub(crate) use fixture_turn_ui::euler_deg;
@@ -2238,6 +2240,8 @@ pub struct State {
     pub mod_vise: HashMap<String, ModViseDraft>,
     /// #832: each jaw block row's figure-edit draft, by block name.
     pub mod_jaw_edit: HashMap<String, camcraft_app::modvise::JawParams>,
+    /// #5886: each operation's warnings judged against the live document.
+    pub(crate) live_warnings: live_warnings::LiveWarnings,
     /// The selected op's struck fixtures, per (version, op, path sig).
     pub struck_cache: camcraft_app::fixture_view::StruckCache,
     /// Properties / Tool Library pane drafts (ephemeral; see [`OpUi`]).
@@ -2701,6 +2705,7 @@ impl State {
             plate_place: HashMap::new(),
             mod_vise: HashMap::new(),
             mod_jaw_edit: HashMap::new(),
+            live_warnings: Default::default(),
             struck_cache: Default::default(),
             // The tool draft carries a plausible name from the first
             // frame: an empty Name field made Add look dead (refused

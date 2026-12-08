@@ -44,7 +44,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     // B. Status band, only for an operation that exists.
     let key = banner_key(ui, "op_status");
     let entity = model::find_by_name(&state.world, target);
-    let os = entity.as_ref().filter(|_| exists).map(|e| OperationState::of(&state.world, e));
+    let os = entity.as_ref().filter(|_| exists).map(|e| OperationState::of(state, e));
     let mut details = Vec::new();
     let mut details_open = false;
     match &os {
@@ -102,7 +102,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
         if details_open {
             let focus: Vec<Option<[f64; 3]>> = entity
                 .as_ref()
-                .and_then(|e| model::with_toolpath(&state.world, e, crate::path_lines::warning_focus))
+                .map(|e| state.warning_focus(e))
                 .unwrap_or_default();
             let links: Vec<bool> = focus.iter().map(Option::is_some).collect();
             if let Some(p) = banner_details(ui, key, &details, &links).and_then(|i| focus.get(i).copied().flatten()) {

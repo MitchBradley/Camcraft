@@ -10,6 +10,7 @@
 use camcraft_app::cl::MoveKind;
 use camcraft_app::geometry::Point3;
 use camcraft_app::schema::Toolpath;
+use camcraft_app::verify::Warning;
 use camcraft_app::warned_moves::{move_focus, warned_mask};
 
 use crate::egui_app::colorvision::Semantic;
@@ -164,15 +165,15 @@ pub(crate) fn refusal_mark(out: &mut Vec<[f32; 6]>, used: usize, at: [f64; 3], p
     push_cross(out, used, Point3::new(at[0], at[1], at[2]), arm * REFUSAL_ARMS, pal.gouge)
 }
 
-/// Where each folded warning line of `cache` looks (#261), aligned with
+/// Where each folded line of `warnings` looks on `path` (#261), aligned with
 /// [`crate::operations::fold_warnings`]: the midpoint of the group's
 /// first move, `None` for a line that locates nothing or names a move
 /// past the path's end.
 #[must_use]
-pub fn warning_focus(cache: &Toolpath) -> Vec<Option<[f64; 3]>> {
-    fold_warnings_located(&cache.warnings)
+pub fn warning_focus(warnings: &[Warning], path: &camcraft_app::cl::Toolpath) -> Vec<Option<[f64; 3]>> {
+    fold_warnings_located(warnings)
         .into_iter()
-        .map(|(_, at)| at.and_then(|i| move_focus(&cache.path.moves, i)).map(|q| [q.x, q.y, q.z]))
+        .map(|(_, at)| at.and_then(|i| move_focus(&path.moves, i)).map(|q| [q.x, q.y, q.z]))
         .collect()
 }
 
@@ -280,7 +281,7 @@ mod tests {
             Warning::Gouge { at: 99 },
             Warning::RestUnjudged { at: 2, cells: 1, claims: 1 },
         ];
-        let f = warning_focus(&Toolpath::new(path(), w));
+        let f = warning_focus(&w, &path());
         assert_eq!(f, vec![Some([30.0, 15.0, -1.0]), Some([0.0, 0.0, 6.0]), None, None]);
     }
 
