@@ -96,3 +96,25 @@ fn a_vise_is_fitted_reopened_and_undone_over_mcp() {
     c.ok("undo", json!({}));
     assert!(fixtures(&mut c).is_empty(), "three undos: the two edits, then the vise");
 }
+
+/// #6128: a part longer than the vise opens in Y is clamped across X by
+/// turning the fit a quarter turn.
+#[test]
+fn a_long_stock_is_fitted_with_the_vise_turned_over_mcp() {
+    let mut c = Client::new();
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 400.0, "dz": 20.0 } }));
+    let why = c.refused("add_builtin_vise", json!({ "size": "6 in", "fit_to_stock": true }));
+    assert!(why.contains("400.000 mm across the jaws") && why.contains("turn the vise 90 degrees about Z"), "{why}");
+    let why = c.refused("add_builtin_vise", json!({ "size": "6 in", "fit_to_stock": true, "turn_deg": 45.0 }));
+    assert!(why.contains("90 degree steps"), "{why}");
+    let why = c.refused("add_builtin_vise", json!({ "size": "6 in", "turn_deg": 90.0 }));
+    assert!(why.contains("fit_to_stock"), "{why}");
+
+    let placed = c.ok("add_builtin_vise", json!({ "size": "6 in", "fit_to_stock": true, "turn_deg": 90.0 }));
+    assert_eq!(placed["vise"]["opening"], json!(60.0), "{placed}");
+    assert_eq!(placed["origin"], json!([-30.0, 0.0, 0.0]), "the fixed jaw on the stock's -X side: {placed}");
+    // The turned vise stands against the stock: its jaws measure the same width.
+    let set = c.ok("set_vise", json!({ "name": "Vise 6 in", "from_stock": true }));
+    let opening = set["vise"]["opening"].as_f64().unwrap_or_default();
+    assert!((opening - 60.0).abs() < 1e-9, "{set}");
+}

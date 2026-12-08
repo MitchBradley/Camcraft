@@ -86,6 +86,25 @@ fn a_stock_wider_than_the_vise_is_named_before_place() {
     assert!(h.query_by_label_contains("opens").is_some());
 }
 
+/// #6128: the turn field shows with Fit ticked, and a quarter turn clamps
+/// a stock that is longer than the vise opens in Y.
+#[test]
+fn fit_keeps_the_turn_field_and_a_quarter_turn_clamps_the_other_side() {
+    let mut h = dialog(stocked(400.0));
+    assert!(h.query_by_label("Turn about Z (yaw)").is_some(), "the turn shows with Fit ticked");
+    assert!(h.query_by_label_contains("turn the vise 90 degrees about Z").is_some(), "the way out is named");
+    let Some(FixtureLibDialog::Vise(d)) = &mut h.state_mut().fixture_lib else { panic!("vise dialog open") };
+    d.yaw_deg = 90.0;
+    h.run();
+    h.run();
+    assert!(h.query_by_label_contains("Opens to 60.000 mm on the stock's X width").is_some());
+    assert!(h.query_by_label_contains("against the stock's -X side").is_some());
+    h.get_by_label("Place").click();
+    h.run();
+    h.run();
+    assert!(h.state().fixture_lib.is_none(), "placed: {:?}", h.state().fixture_lib);
+}
+
 #[test]
 fn a_refused_fit_from_the_queue_is_named_in_the_dialog_in_plain_english() {
     let mut h = dialog(State::new());
