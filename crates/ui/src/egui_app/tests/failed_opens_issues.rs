@@ -9,6 +9,7 @@
 use super::pane_fold::{seeded, H};
 use super::*;
 use crate::egui_app::tree_state::Tone;
+use crate::ribbon_tabs::WorkTab;
 
 mod blocked;
 
@@ -123,4 +124,25 @@ fn a_failure_reveal_keeps_the_focus_of_a_text_field() {
     refuse_contour(&mut h);
     assert!(!h.state().dock.is_folded(&Tab::Issues), "the card opened");
     assert_eq!(h.ctx.memory(|m| m.focused()), Some(held), "the reveal took no focus");
+}
+
+/// #5994: the settle step folds the card for the Simulate switch first
+/// (#5506), then lands the reveal. In the other order the fold would hide
+/// the card that the reveal just opened.
+#[test]
+fn a_reveal_in_the_frame_of_the_simulate_switch_keeps_the_card_open() {
+    let mut h = seeded();
+    h.state_mut().dock.unfold(&Tab::Issues);
+    h.run_steps(3);
+    assert!(!h.state().dock.is_folded(&Tab::Issues), "the card is open on the Setup tab");
+    // Both asks wait for the same settle: no frame runs between them.
+    panes::select_tab(&mut h.state_mut().state, WorkTab::Simulate);
+    h.state_mut().state.issues_view.reveal = Some("Contour1".into());
+    h.run_steps(3);
+    let st = &h.state().state;
+    let machine = camcraft_app::machine::kind_of(&st.world);
+    assert_eq!(st.ribbon_view.active(machine), WorkTab::Simulate, "the tab switched");
+    assert!(st.issues_view.reveal.is_none(), "the settle step took the reveal");
+    assert_eq!(st.issues_view.selected.as_deref(), Some("Contour1"));
+    assert!(!h.state().dock.is_folded(&Tab::Issues), "the reveal comes after the fold");
 }
