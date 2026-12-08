@@ -15,7 +15,7 @@ impl Client {
         Self { server: Server::new(), next: 1 }
     }
 
-    fn ok(&mut self, name: &str, args: Value) -> Value {
+    fn call(&mut self, name: &str, args: Value) -> Value {
         let msg = json!({
             "jsonrpc": "2.0", "id": self.next, "method": "tools/call",
             "params": { "name": name, "arguments": args }
@@ -24,6 +24,11 @@ impl Client {
         let reply = self.server.handle(&msg).expect("request answered");
         let result = &reply["result"];
         assert!(result.is_object(), "{reply}");
+        result.clone()
+    }
+
+    fn ok(&mut self, name: &str, args: Value) -> Value {
+        let result = self.call(name, args);
         assert_ne!(result["isError"], json!(true), "{name}: {result}");
         result["structuredContent"].clone()
     }
@@ -69,4 +74,29 @@ fn named_generate_always_regenerates_only_the_named_operation() {
     c.ok("edit_operation", json!({ "name": "First", "params": { "stepover": 2.0 } }));
     c.ok("generate", json!({ "name": "First" }));
     assert_eq!(c.statuses(), ["ok", "stale", "stale"]);
+}
+
+/// #6127: a refused operation does not stop the call. Each later operation
+/// is generated, and the one error names each refusal.
+#[test]
+fn unnamed_generate_goes_on_past_a_refusal_and_names_each_one() {
+    let mut c = Client::new();
+    c.ok("set_stock", json!({ "box": { "dx": 8.0, "dy": 8.0, "dz": 10.0 } }));
+    c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    c.ok("add_tool", json!({ "catalog": "EM-1000-4FL" }));
+    // A 10 mm tool has no position inside the 8 mm pocket.
+    let depths = json!({
+        "top_z": { "reference": "fixed", "offset": 10.0 },
+        "bottom_z": { "reference": "fixed", "offset": 6.0 }
+    });
+    for (wide, face) in [("Wide1", "After1"), ("Wide2", "After2")] {
+        c.ok("add_operation", json!({ "kind": "Pocket", "name": wide, "tool": "EM-1000-4FL", "params": depths }));
+        c.ok("add_operation", json!({ "kind": "Face", "name": face, "tool": "EM-0400-2FL" }));
+    }
+    let reply = c.call("generate", json!({}));
+    assert_eq!(reply["isError"], json!(true), "{reply}");
+    assert_eq!(c.statuses(), ["never", "ok", "never", "ok"], "{reply}");
+    let text = reply["content"][0]["text"].as_str().expect("text");
+    assert!(text.contains("Wide1 - ") && text.contains("Wide2 - "), "{text}");
+    assert!(text.contains("generated: After1, After2"), "{text}");
 }

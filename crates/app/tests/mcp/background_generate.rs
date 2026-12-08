@@ -311,3 +311,31 @@ fn an_undone_queued_add_is_skipped() {
     assert_eq!(status_of_first(&s, 13), "ok");
     s.finish();
 }
+
+/// #6127: on the stdio lane too, a refused operation does not stop the
+/// queue. The later operation lands and the answer names the refusal.
+#[test]
+fn a_refused_operation_does_not_stop_the_queue() {
+    let s = Session::start();
+    s.ok(1, "set_stock", json!({ "box": { "dx": 8.0, "dy": 8.0, "dz": 10.0 } }));
+    s.ok(2, "add_tool", json!({ "catalog": "EM-0400-2FL" }));
+    s.ok(3, "add_tool", json!({ "catalog": "EM-1000-4FL" }));
+    // A 10 mm tool has no position inside the 8 mm pocket.
+    s.ok(4, "add_operation", json!({ "kind": "Pocket", "name": "Wide", "tool": "EM-1000-4FL", "params": {
+        "top_z": { "reference": "fixed", "offset": 10.0 }, "bottom_z": { "reference": "fixed", "offset": 6.0 }
+    } }));
+    s.ok(5, "add_operation", json!({ "kind": "Face", "name": "After", "tool": "EM-0400-2FL" }));
+    s.call(10, "generate", json!({}));
+    // One release for each worker that the queue can start.
+    s.release();
+    s.release();
+    let done = s.next();
+    assert_eq!(done["id"], json!(10), "{done}");
+    assert_eq!(done["result"]["isError"], json!(true), "{done}");
+    let text = done["result"]["content"][0]["text"].as_str().expect("text");
+    assert!(text.starts_with("generate: Wide - "), "{text}");
+    assert!(text.contains("generated: After"), "{text}");
+    let job = s.ok(11, "get_job", json!({}));
+    assert_eq!(job["operations"][1]["status"], json!("ok"), "{job}");
+    s.finish();
+}
