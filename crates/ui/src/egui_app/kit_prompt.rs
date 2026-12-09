@@ -15,11 +15,11 @@ use egui::{Id, Ui};
 use crate::state::State;
 use solidcraft_ui_kit::{Action, Confirm, Tone};
 
-/// The three answers of a prompt: the primary (rightmost), the secondary
+/// The answers of a prompt: the primary (rightmost), the optional secondary
 /// left action and Cancel. None of them is Enter's.
 pub(crate) struct Labels<'a> {
     pub ok: &'a str,
-    pub left: &'a str,
+    pub left: Option<&'a str>,
     pub cancel: &'a str,
 }
 
@@ -30,16 +30,19 @@ pub(crate) enum Prompt {
     StepUnits,
     DxfUnits,
     Overwrite,
+    MachineMode,
     Unsaved,
 }
 
-const ORDER: [Prompt; 4] = [Prompt::StepUnits, Prompt::DxfUnits, Prompt::Overwrite, Prompt::Unsaved];
+const ORDER: [Prompt; 5] =
+    [Prompt::StepUnits, Prompt::DxfUnits, Prompt::Overwrite, Prompt::MachineMode, Prompt::Unsaved];
 
 fn active(state: &State, p: Prompt) -> bool {
     match p {
         Prompt::StepUnits => state.step_units_ask.is_some(),
         Prompt::DxfUnits => state.dxf_units_prompt.is_some(),
         Prompt::Overwrite => state.save_guard.held.is_some(),
+        Prompt::MachineMode => state.mode_prompt.is_some(),
         Prompt::Unsaved => state.unsaved_prompt.is_some(),
     }
 }
@@ -74,11 +77,13 @@ pub(crate) fn ask(
         })
     };
     let enter_pressed = ctx.input(|i| i.key_pressed(egui::Key::Enter));
-    let (closed, action) = Confirm::new(id, icon, title)
+    let mut confirm = Confirm::new(id, icon, title)
         .tone(tone)
-        .actions(labels.ok, labels.cancel, Some(labels.left))
-        .secondary_left()
-        .show(ctx, true, message);
+        .actions(labels.ok, labels.cancel, labels.left);
+    if labels.left.is_some() {
+        confirm = confirm.secondary_left();
+    }
+    let (closed, action) = confirm.show(ctx, true, message);
     if !held.is_empty() {
         ctx.input_mut(|i| i.events.extend(held));
     }
