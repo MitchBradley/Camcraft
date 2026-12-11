@@ -241,6 +241,7 @@ pub fn chains_of(world: &World, op: &Operation) -> Vec<Vec<Point2>> {
 pub(super) fn drive_chains_of(world: &World, op: &Operation) -> Result<Vec<Vec<Point3>>, GenError> {
     let kind = match &op.params {
         OpParams::RotaryFlow { .. } => "Rotary Flow",
+        OpParams::Trace { .. } => "Trace edge follow",
         _ => "Multi-Axis Contour",
     };
     match &op.src {
