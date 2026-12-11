@@ -5,11 +5,12 @@
 //! under v98 and reads back byte for byte; a planar Trace keeps its file
 //! version.
 //!
-//! Provenance: our own fixture (a 40 x 40 brick); no vendor material.
+//! Provenance: our own fixtures (a 40 x 40 brick, a 30 mm round boss);
+//! no vendor material.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetOperationGeometry, SetStock};
-use camcraft_app::geometry::{Point3, cube, feature};
+use camcraft_app::geometry::{Point3, cube, cylinder, feature};
 use camcraft_app::model;
 use camcraft_app::operation::{self, EdgeFollow, EdgeFollowSide, FeatureSel, GeoSel, Height, OpParams, SrcRef};
 use camcraft_app::posting;
@@ -168,4 +169,48 @@ fn the_record_saves_under_a_version_an_older_reader_refuses() {
         other => panic!("not a trace: {other:?}"),
     }
     assert_eq!(project::save_text(&back).expect("save again"), text, "byte-stable");
+}
+
+/// A 30 mm round boss, z 0..10, whose top rim is one closed chain, picked
+/// as the Trace's geometry.
+fn boss_rim_traced(side: EdgeFollowSide) -> (World, History) {
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("plate", cylinder(30.0, 10.0, 64)));
+    let stock = SetStock::new(&world, camcraft_app::stock::StockShape::Box { dx: 60.0, dy: 60.0, dz: 12.0 }, Default::default());
+    h.execute(&world, stock.expect("stock"));
+    let t = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == MILL).map(|(_, t)| t).expect("catalog mill");
+    h.execute(&world, AddTool::new(&world, MILL, t).expect("tool"));
+    let e = model::find_by_name(&world, "plate").expect("model");
+    let f = model::features_of(&world, &e).expect("features");
+    let c = feature::chains(&f)
+        .into_iter()
+        .find(|c| c.closed && feature::chain_points(&f, c).iter().all(|q| (q[2] - 10.0).abs() < EPS))
+        .expect("the top rim is one closed chain");
+    h.execute(&world, CreateOperation::new(&world, "T1", MILL, SrcRef::Entity("plate".into()), trace(Some(follow(side)))).expect("create"));
+    h.execute(&world, SetOperationGeometry::new(&world, "T1", vec![GeoSel { entity: "plate".into(), feature: FeatureSel::Chain(c.id) }]).expect("pick"));
+    (world, h)
+}
+
+/// #6509: a picked closed chain arrives without its closing point; it is
+/// still read as a loop, so outside and inside are taken and ridden.
+#[test]
+fn a_picked_closed_chain_takes_outside_and_inside() {
+    for (side, r) in [(EdgeFollowSide::Outside, 20.0), (EdgeFollowSide::Inside, 10.0)] {
+        let (world, mut h) = boss_rim_traced(side);
+        let (path, _) = generate(&world).unwrap_or_else(|e| panic!("{side:?}: {e}"));
+        let f = feeds(&path);
+        assert!(f.len() > 64, "{side:?}: the whole rim is ridden: {} feeds", f.len());
+        for p in &f {
+            let d = p.x.hypot(p.y);
+            assert!((d - r).abs() < 0.2, "{side:?}: the axis is 5 mm off the rim: {p:?} at {d}");
+            assert!((p.z - 8.0).abs() < 1e-3, "{side:?}: the tip rides 2 mm under the rim: {p:?}");
+        }
+        if side == EdgeFollowSide::Outside {
+            assert_eq!(gouges(&judged(&world, &mut h)), 0, "outside the boss is off the part");
+        }
+    }
+    let (world, _h) = boss_rim_traced(EdgeFollowSide::Left);
+    let why = generate(&world).expect_err("a loop has no left");
+    assert!(why.contains("closed loop"), "{why}");
 }

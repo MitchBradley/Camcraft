@@ -245,7 +245,7 @@ pub(super) fn drive_chains_of(world: &World, op: &Operation) -> Result<Vec<Vec<P
         _ => "Multi-Axis Contour",
     };
     match &op.src {
-        SrcRef::Selection(items) => drive_chains(world, op.setup.as_deref(), items, kind),
+        SrcRef::Selection(items) => drive_chains(world, op.setup.as_deref(), items, kind, matches!(op.params, OpParams::Trace { .. })),
         SrcRef::Stock => Err(GenError::Invalid(format!(
             "{kind} machines picked edge chains - pick them in the Geometry section, \
              or use 5-Axis Contour to machine the stock's own pattern"
