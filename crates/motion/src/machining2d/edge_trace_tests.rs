@@ -50,7 +50,7 @@ fn dist_to_square(q: Point3, h: f64) -> f64 {
 fn outside_offset_rides_at_the_radius_and_under_the_edge() {
     let path = edge_trace(&[square(50.0, |_, _| 10.0)], None, &params()).unwrap();
     let f = feeds(&path);
-    assert!(f.len() > 40, "sampled along the loop: {}", f.len());
+    assert!(f.len() > 8, "round the loop: {}", f.len());
     for q in &f {
         assert!((dist_to_square(*q, 50.0) - 5.0).abs() < 0.01, "axis {q:?} is not 5 mm outside");
         assert!((q.z - 8.0).abs() < 1e-9, "tip {q:?} is not 2 mm under the edge");
@@ -119,11 +119,15 @@ fn a_kept_run_leaves_the_rest_of_the_loop_uncut() {
 fn an_open_chain_takes_left_and_right() {
     let line: Vec<Point3> = (0..=10).map(|i| Point3::new(i as f64 * 10.0, 0.0, 5.0)).collect();
     let left = edge_trace(&[line.clone()], None, &EdgeTraceParams { side: EdgeSide::Left, ..params() }).unwrap();
-    assert!(feeds(&left).iter().all(|q| (q.y - 5.0).abs() < 1e-6 && (q.z - 3.0).abs() < 1e-9));
+    let l = feeds(&left);
+    assert!(l.iter().all(|q| (q.y - 5.0).abs() < 1e-6 && (q.z - 3.0).abs() < 1e-9));
+    // A straight edge at one height posts as one move, not a move for each sample.
+    assert_eq!(l.len(), 1, "one straight feed: {l:?}");
     let right = edge_trace(&[line.clone()], None, &EdgeTraceParams { side: EdgeSide::Right, ..params() }).unwrap();
     let r = feeds(&right);
     assert!(r.iter().all(|q| (q.y + 5.0).abs() < 1e-6));
-    assert!(r.first().unwrap().x > r.last().unwrap().x, "climb on the right travels back");
+    let start = right.moves.iter().find(|m| m.kind == MoveKind::Plunge).map(|m| m.to).unwrap();
+    assert!(start.x > r.last().unwrap().x, "climb on the right travels back");
     let err = edge_trace(&[line], None, &params()).unwrap_err().to_string();
     assert!(err.contains("open chain"), "{err}");
 }

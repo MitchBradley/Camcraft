@@ -200,7 +200,7 @@ fn a_picked_closed_chain_takes_outside_and_inside() {
         let (world, mut h) = boss_rim_traced(side);
         let (path, _) = generate(&world).unwrap_or_else(|e| panic!("{side:?}: {e}"));
         let f = feeds(&path);
-        assert!(f.len() > 64, "{side:?}: the whole rim is ridden: {} feeds", f.len());
+        assert!(f.len() >= 32, "{side:?}: the whole rim is ridden: {} feeds", f.len());
         for p in &f {
             let d = p.x.hypot(p.y);
             assert!((d - r).abs() < 0.2, "{side:?}: the axis is 5 mm off the rim: {p:?} at {d}");

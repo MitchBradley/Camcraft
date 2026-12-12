@@ -204,7 +204,9 @@ pub(super) fn offset_plan(e: &Edge, d: f64) -> Result<Vec<Vec<Point2>>, GenError
 
 /// Lift a plan-view path to the edge's height: each point (sampled at
 /// most [`SAMPLE`] apart) takes the height of its nearest foot on `src`
-/// (the higher foot of a tie).
+/// (the higher foot of a tie). Samples that lie on one straight line in
+/// 3D (within [`STRAIGHT`]) are merged, so a straight run at one slope
+/// posts as one move.
 pub(super) fn lift(path: &[Point2], src: &[Point3]) -> Vec<Point3> {
     let mut out = Vec::new();
     for (k, w) in path.windows(2).enumerate() {
@@ -217,7 +219,40 @@ pub(super) fn lift(path: &[Point2], src: &[Point3]) -> Vec<Point3> {
             out.push(Point3::new(q.x, q.y, height_at(src, q)));
         }
     }
+    straighten(&out)
+}
+
+/// A sample nearer than this (mm) to the straight move that skips it is
+/// dropped: the move then passes through it.
+const STRAIGHT: f64 = 1e-4;
+
+/// Drop the samples that lie on the straight 3D move from the last kept
+/// point to a later one; every dropped sample is checked, not only one.
+fn straighten(pts: &[Point3]) -> Vec<Point3> {
+    let Some(&first) = pts.first() else {
+        return Vec::new();
+    };
+    let mut out = vec![first];
+    let mut a = 0;
+    let mut j = 1;
+    while j < pts.len() {
+        let next = j + 1;
+        let on = next < pts.len() && pts[a + 1..next].iter().all(|q| off_line(pts[a], pts[next], *q) <= STRAIGHT);
+        if !on {
+            out.push(pts[j]);
+            a = j;
+        }
+        j = next;
+    }
     out
+}
+
+/// The distance (mm) of `q` from the segment `a`-`b`.
+fn off_line(a: Point3, b: Point3, q: Point3) -> f64 {
+    let (dx, dy, dz) = (b.x - a.x, b.y - a.y, b.z - a.z);
+    let l2 = dx * dx + dy * dy + dz * dz;
+    let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy + (q.z - a.z) * dz) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    (q.x - a.x - t * dx).hypot(q.y - a.y - t * dy).hypot(q.z - a.z - t * dz)
 }
 
 /// The edge height under `q`: the height at its nearest foot on `src`,
