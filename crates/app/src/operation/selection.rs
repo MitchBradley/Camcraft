@@ -136,10 +136,12 @@ pub(super) fn drive_chains(
                 // #6509: `chain_points` drops a closed chain's closing
                 // vertex; a reader that tells a loop from a run by its
                 // ends gets the closing point back.
-                if close_rings && c.closed && pts.len() >= 3 {
-                    if let Some(&first) = pts.first() {
-                        pts.push(first);
-                    }
+                if close_rings
+                    && c.closed
+                    && pts.len() >= 3
+                    && let Some(&first) = pts.first()
+                {
+                    pts.push(first);
                 }
                 if pts.len() < 2 {
                     // A one-point chain cannot carry a pass: the

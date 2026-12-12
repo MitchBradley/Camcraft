@@ -118,12 +118,12 @@ fn a_kept_run_leaves_the_rest_of_the_loop_uncut() {
 #[test]
 fn an_open_chain_takes_left_and_right() {
     let line: Vec<Point3> = (0..=10).map(|i| Point3::new(i as f64 * 10.0, 0.0, 5.0)).collect();
-    let left = edge_trace(&[line.clone()], None, &EdgeTraceParams { side: EdgeSide::Left, ..params() }).unwrap();
+    let left = edge_trace(std::slice::from_ref(&line), None, &EdgeTraceParams { side: EdgeSide::Left, ..params() }).unwrap();
     let l = feeds(&left);
     assert!(l.iter().all(|q| (q.y - 5.0).abs() < 1e-6 && (q.z - 3.0).abs() < 1e-9));
     // A straight edge at one height posts as one move, not a move for each sample.
     assert_eq!(l.len(), 1, "one straight feed: {l:?}");
-    let right = edge_trace(&[line.clone()], None, &EdgeTraceParams { side: EdgeSide::Right, ..params() }).unwrap();
+    let right = edge_trace(std::slice::from_ref(&line), None, &EdgeTraceParams { side: EdgeSide::Right, ..params() }).unwrap();
     let r = feeds(&right);
     assert!(r.iter().all(|q| (q.y + 5.0).abs() < 1e-6));
     let start = right.moves.iter().find(|m| m.kind == MoveKind::Plunge).map(|m| m.to).unwrap();
@@ -135,11 +135,11 @@ fn an_open_chain_takes_left_and_right() {
 #[test]
 fn refusals_are_named() {
     let flat = square(50.0, |_, _| 10.0);
-    let deep = edge_trace(&[flat.clone()], None, &EdgeTraceParams { depth: 12.0, ..params() }).unwrap_err().to_string();
+    let deep = edge_trace(std::slice::from_ref(&flat), None, &EdgeTraceParams { depth: 12.0, ..params() }).unwrap_err().to_string();
     assert!(deep.contains("under Bottom Z"), "{deep}");
-    let low = edge_trace(&[flat.clone()], None, &EdgeTraceParams { retract_z: Some(5.0), ..params() }).unwrap_err().to_string();
+    let low = edge_trace(std::slice::from_ref(&flat), None, &EdgeTraceParams { retract_z: Some(5.0), ..params() }).unwrap_err().to_string();
     assert!(low.contains("retract plane"), "{low}");
-    let wide = edge_trace(&[flat.clone()], None, &EdgeTraceParams { side: EdgeSide::Inside, radial: 60.0, ..params() }).unwrap_err().to_string();
+    let wide = edge_trace(std::slice::from_ref(&flat), None, &EdgeTraceParams { side: EdgeSide::Inside, radial: 60.0, ..params() }).unwrap_err().to_string();
     assert!(wide.contains("wider than the loop"), "{wide}");
     let side = edge_trace(&[flat], None, &EdgeTraceParams { side: EdgeSide::Left, ..params() }).unwrap_err().to_string();
     assert!(side.contains("closed loop"), "{side}");

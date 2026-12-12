@@ -154,7 +154,7 @@ fn the_record_saves_under_a_version_an_older_reader_refuses() {
     let (world, mut h) = brick();
     let mut e = follow(EdgeFollowSide::Left);
     e.keep = Some([[-10.0, -20.0], [10.0, -20.0]]);
-    traced(&world, &mut h, Some(e.clone()));
+    traced(&world, &mut h, Some(e));
     let text = project::save_text(&world).expect("save");
     let file: serde_json::Value = serde_json::from_str(&text).expect("json");
     assert_eq!(file["version"], serde_json::json!(project::EDGE_FOLLOW_PROJECT_VERSION));
