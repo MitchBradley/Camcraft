@@ -104,8 +104,9 @@ change as `M0`, and its header says that the post is not verified on a
 machine. If your FluidNC configuration has a manual ATC (`atc_manual:`),
 a tool changer, an `m6_macro:` or several spindles, set the post's
 **Tool change** option to **T M6**: each tool change is then `T<n> M6`
-after a lift, with no stop. The machine file holds typical values, not the data sheet of one
-maker: X ±300 mm, Y ±400 mm and Z ±70 mm of travel, an 800 W spindle from
+after a lift, without an additional `M0` stop. A manual ATC still pauses
+for you to change the tool. The machine file holds typical values, not
+the data sheet of one maker: X ±300 mm, Y ±400 mm and Z ±70 mm of travel, an 800 W spindle from
 6000 to 24000 rpm, a manual collet change, no coolant and no safe retract.
 X and Y cut at 2000 mm/min with a 2500 mm/min rapid; Z cuts at 800 mm/min
 with a 1000 mm/min rapid. Confirm each value for your own machine in the

@@ -133,7 +133,7 @@ fn post_on_3040_with(stream: &str, options: serde_json::Value) -> engine::PostOu
 }
 
 /// #6663: the "Tool change" option set to T M6. Each tool, the first
-/// included, is one `T<n> M6` block with Z up before it, and no stop and
+/// included, is one `T<n> M6` block with Z up before it, and no `M0` and
 /// no new-Z-zero note: the controller (manual ATC, changer, macro or
 /// spindle select) does the change.
 #[test]
@@ -149,7 +149,7 @@ fn fluidnc_m6_option_writes_t_m6_for_each_tool_after_a_lift() {
     }
     assert_eq!(lines.iter().filter(|l| words(l).iter().any(|w| w == "M6")).count(), 2, "{p}");
     for l in &lines {
-        assert!(!words(l).iter().any(|w| w == "M0"), "no stop with T M6: {l}");
+        assert!(!words(l).iter().any(|w| w == "M0"), "no M0 from the post with T M6: {l}");
         assert!(!l.contains("SET Z ZERO") && !l.contains("LOAD T"), "no manual-change note with T M6: {l}");
     }
 }
